@@ -80,25 +80,35 @@ def submit(package: Path) -> str:
         if login.lower() != owner.lower():
             _gh("repo", "fork", target, "--clone=false")
         fork = Path(temporary) / "fork"
-        _gh(
-            "repo",
-            "clone",
-            f"{login}/{name}",
-            str(fork),
-            "--",
-            "--depth",
-            "1",
-        )
-        _git("checkout", "-b", branch, cwd=fork)
-        destination = fork / "submissions" / machine_id / folder
-        if destination.exists():
-            raise RuntimeError(
-                f"submissions/{machine_id}/{folder} is already in the repository."
+        try:
+            _gh(
+                "repo",
+                "clone",
+                f"{login}/{name}",
+                str(fork),
+                "--",
+                "--depth",
+                "1",
+                # Git for Windows then accepts paths over 260 characters.
+                "--config",
+                "core.longpaths=true",
             )
-        shutil.copytree(extended_path(package), destination)
-        _git("add", "submissions", cwd=fork)
-        _git("commit", "-m", f"Add {results} from {machine_id}", cwd=fork)
-        _git("push", "--set-upstream", "origin", branch, cwd=fork)
+            _git("checkout", "-b", branch, cwd=fork)
+            destination = extended_path(fork / "submissions" / machine_id / folder)
+            if destination.exists():
+                raise RuntimeError(
+                    f"submissions/{machine_id}/{folder} is already in the repository."
+                )
+            shutil.copytree(extended_path(package), destination)
+            _git("add", "submissions", cwd=fork)
+            _git("commit", "-m", f"Add {results} from {machine_id}", cwd=fork)
+            _git("push", "--set-upstream", "origin", branch, cwd=fork)
+        finally:
+            # The packages in the clone can have paths over 260 characters,
+            # which the temporary folder cannot delete on Windows. The extended
+            # form can. Git's read-only files stay, and the temporary folder
+            # deletes them.
+            shutil.rmtree(extended_path(fork), ignore_errors=True)
         return _gh(
             "pr", "create",
             "--repo", target,

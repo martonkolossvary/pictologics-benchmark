@@ -15,7 +15,7 @@ from unittest import mock
 
 from bench.env import native_platform_key
 from bench.reproduce.host_profile import write_host_profile
-from bench.submission import package, validate
+from bench.submission import package, submit, validate
 
 LOCK_FILE = (
     f"reproducibility/environment-locks/{native_platform_key().lower()}/fake.txt"
@@ -213,9 +213,13 @@ class SubmissionPackageTests(unittest.TestCase):
                     )
                 database.commit()
 
-    def test_a_package_path_may_pass_260_characters(self) -> None:
-        # The machine ID repeats below the result folder. Windows refuses such
-        # a path unless long paths are switched on.
+    def long_package(self) -> tuple[Path, str]:
+        """Build a package whose longest file path passes 260 characters.
+
+        The machine ID repeats below the result folder. Windows refuses such a
+        path unless long paths are switched on.
+        """
+
         self.edit_host_profile(machine_id="m" * 64)
         report = (
             self.machine_root / "compliance" / "ibsi2-phase2-native-default" / "report"
@@ -223,13 +227,59 @@ class SubmissionPackageTests(unittest.TestCase):
         report.mkdir(parents=True)
         table = "t" * 100 + ".csv"
         (report / table).write_text("adapter,passed\nmirp,1\n", encoding="utf-8")
-
         folder = package.build_package(self.machine_root, self.result_root)
         self.addCleanup(shutil.rmtree, validate.extended_path(folder), True)
+        return folder, f"compliance/ibsi2-phase2-native-default/{table}.gz"
 
-        longest = folder / "compliance" / "ibsi2-phase2-native-default" / f"{table}.gz"
-        self.assertGreater(len(str(longest)), 260)
+    def test_a_package_path_may_pass_260_characters(self) -> None:
+        folder, longest = self.long_package()
+
+        self.assertGreater(len(str(folder / longest)), 260)
         self.assertEqual(validate.validate(self.repo, folder), [])
+
+    def test_the_submit_stage_sends_a_package_with_long_paths(self) -> None:
+        folder, longest = self.long_package()
+        clones: list[Path] = []
+        clone_flags: list[str] = []
+        staged: list[bool] = []
+
+        def gh(*arguments: str) -> str:
+            if arguments[:2] == ("api", "user"):
+                return "owner"
+            if arguments[:2] == ("repo", "clone"):
+                clones.append(Path(arguments[3]))
+                # The repository holds the packages of other machines.
+                other = clones[0] / "submissions" / ("o" * 64) / folder.name / longest
+                validate.extended_path(other).parent.mkdir(parents=True)
+                validate.extended_path(other).write_bytes(b"")
+                clone_flags.extend(arguments[5:])
+                return ""
+            if arguments[:2] == ("pr", "create"):
+                return "https://github.com/owner/benchmark/pull/9"
+            raise AssertionError(arguments)
+
+        def git(*arguments: str, cwd: Path) -> None:
+            if arguments[0] == "add":
+                copy = cwd / "submissions" / folder.parent.name / folder.name
+                staged.append(validate.extended_path(copy / longest).is_file())
+
+        with (
+            mock.patch.object(submit, "repository", return_value="owner/benchmark"),
+            mock.patch.object(submit.shutil, "which", return_value="gh"),
+            mock.patch.object(
+                submit.subprocess, "run", return_value=SimpleNamespace(returncode=0)
+            ),
+            mock.patch.object(submit, "_gh", side_effect=gh),
+            mock.patch.object(submit, "_git", side_effect=git),
+        ):
+            url = submit.submit(folder)
+
+        self.assertEqual(url, "https://github.com/owner/benchmark/pull/9")
+        self.assertEqual(staged, [True])
+        self.assertIn("core.longpaths=true", clone_flags)
+        # On Windows, a file left in the clone with a long path makes the
+        # temporary folder fail to delete itself, and the call above raises.
+        self.assertFalse(clones[0].parent.exists())
 
     def test_the_time_check_allows_for_the_cpu_clock_of_windows(self) -> None:
         # Windows counts CPU time in ticks of 1/64 s, so a call of 0.1 ms can

@@ -78,7 +78,7 @@ The pillars are `pillar1_morphology`, `pillar2_whole_anatomy` and `pillar3_ibsi2
 
 The package leaves out the staged input copies, the raw payload files, the SQLite ledger and the run lock. It also leaves out the reports and the figures. From the error output of an adapter (`adapter_stderr`), it keeps the last 4,096 characters.
 
-The machine ID occurs twice in the package path, so on Windows a file path can be longer than 260 characters. Windows refuses such a path unless long paths are switched on. The package builder, the check and the submit stage therefore use the extended path form (`\\?\`), which has no such limit. A file error stops the package stage with its message.
+The machine ID occurs twice in the package path, so on Windows a file path can be longer than 260 characters. Windows refuses such a path unless long paths are switched on. The package builder, the check and the submit stage therefore use the extended path form (`\\?\`), which has no such limit. The submit stage also clones the repository with `core.longpaths=true`, so that git accepts these paths. A file error stops the package stage with its message.
 
 ## How the package removes personal data
 
