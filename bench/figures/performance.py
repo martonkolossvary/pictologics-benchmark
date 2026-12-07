@@ -817,6 +817,15 @@ def outcome_map(frame: pd.DataFrame, output_dir: Path) -> dict[str, Any]:
         "F": "#858585",
     }
     hatches = {"M": "xx", "P": "..", "U": "//", "F": "xx"}
+    # The tasks per tile of each pillar, when all its tiles have the same
+    # number. At the ten grid sizes of the release a tile is about 6 mm wide,
+    # too narrow for a fraction such as 16/36: the title then gives the tasks
+    # per tile, and a tile only the number of measured tasks.
+    per_tile = {}
+    for pillar, block in blocks:
+        counts = block.groupby(["adapter", "group", "size"]).size()
+        per_tile[pillar] = int(counts.iloc[0]) if counts.nunique() == 1 else None
+    uniform = all(count is not None for count in per_tile.values())
     with style.figure(style.DOUBLE_COLUMN_MM, 30 + 4.4 * len(rows), font_pt=8.0) as fig:
         axes = np.atleast_1d(
             fig.subplots(
@@ -828,6 +837,7 @@ def outcome_map(frame: pd.DataFrame, output_dir: Path) -> dict[str, Any]:
         )
         for ax, (pillar, block) in zip(axes, blocks):
             sizes = sorted(set(block["size"].astype(int)))
+            tasks = per_tile[pillar]
             for row_index, (adapter, group) in enumerate(rows):
                 y = len(rows) - 1 - row_index
                 for column, size in enumerate(sizes):
@@ -857,10 +867,16 @@ def outcome_map(frame: pd.DataFrame, output_dir: Path) -> dict[str, Any]:
                         )
                     )
                     if code != "measured":
+                        if measured == 0:
+                            label = code
+                        elif tasks is not None:
+                            label = f"{code} {measured}"
+                        else:
+                            label = f"{code} {measured}/{len(part)}"
                         ax.text(
                             column + 0.5,
                             y,
-                            code if measured == 0 else f"{code} {measured}/{len(part)}",
+                            label,
                             ha="center",
                             va="center",
                             bbox={
@@ -877,8 +893,12 @@ def outcome_map(frame: pd.DataFrame, output_dir: Path) -> dict[str, Any]:
                 [str(size) for size in sizes],
             )
             ax.set_xlabel("Grid edge (voxels)")
+            details = (["pooled"] if pillar == "pillar1" else []) + (
+                [f"{tasks} tasks per tile"] if tasks is not None else []
+            )
             ax.set_title(
-                f"Pillar {pillar[-1]}" + (" (pooled)" if pillar == "pillar1" else ""),
+                f"Pillar {pillar[-1]}"
+                + (f" ({', '.join(details)})" if details else ""),
                 loc="left",
             )
             ax.tick_params(length=0)
@@ -898,8 +918,14 @@ def outcome_map(frame: pd.DataFrame, output_dir: Path) -> dict[str, Any]:
             caption=(
                 "Outcome of every package, feature group and grid size; Pillar 1 pools its masks and noise levels. Black: all tasks "
                 "measured. Letters: T timed out, M memory stop, P memory preflight skip, S "
-                "skipped after an earlier stop in the branch, U not implemented, F failed; a "
-                "fraction gives the measured share when some tasks were measured."
+                "skipped after an earlier stop in the branch, U not implemented, F failed; "
+                + (
+                    "a number after a letter gives how many of the tile's tasks were "
+                    "measured, of the tasks per tile in the panel title."
+                    if uniform
+                    else "a fraction gives the measured share when some tasks were "
+                    "measured."
+                )
             ),
             alt_text="Tile map of benchmark outcomes by package, feature group and grid size.",
         )

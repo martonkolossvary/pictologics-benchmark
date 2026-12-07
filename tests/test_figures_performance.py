@@ -5,6 +5,7 @@ import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 
@@ -284,6 +285,80 @@ class PerformanceFigureTests(unittest.TestCase):
         frame = performance.prepare_records(performance.pd.DataFrame(records))
         record = performance.mask_effect(performance.cells(frame), self.root / "masks")
         self.assertEqual(record["figure_id"], "figureS3_mask_effect")
+
+    def _outcome_map_texts(self, records: list[dict]) -> tuple[dict, set, list]:
+        """Draw Figure S7; return its record, tile labels and panel titles."""
+
+        from bench.figures import style
+
+        frame = performance.prepare_records(performance.pd.DataFrame(records))
+        with mock.patch.object(style, "save", wraps=style.save) as save:
+            record = performance.outcome_map(frame, self.root / "outcomes")
+        fig = save.call_args.args[0]
+        labels = {text.get_text() for ax in fig.axes for text in ax.texts}
+        return record, labels, [ax.get_title(loc="left") for ax in fig.axes]
+
+    def test_partly_measured_tiles_fit_side_by_side_in_the_outcome_map(self) -> None:
+        from bench.figures import style
+
+        # The release: ten sizes, 36 tasks per Pillar 1 tile (four masks, three
+        # noise levels, three repeats) and 3 per Pillar 2 tile. A tile is then
+        # about 6 mm wide. The widest letter with the most digits, in three
+        # neighbouring tiles, must stay inside the layout checks.
+        sizes = (32, 48, 64, 96, 128, 192, 256, 320, 384, 512)
+        stop = "memory_exceeded_censored"
+        records = []
+        for adapter in ("pictologics", "pyradiomics"):
+            for group, _ in style.GROUPS:
+                for size in sizes:
+                    partly = adapter == "pyradiomics" and group == "group_texture"
+                    partly = partly and size >= 320
+                    for index in range(36):
+                        noise = ("low_noise", "reference_noise", "high_noise")[
+                            index // 12
+                        ]
+                        mask = f"M{index // 3 % 4 + 1}"
+                        record = _record(
+                            adapter,
+                            size,
+                            index % 3 + 1,
+                            status=stop if partly and index == 0 else "measured",
+                        )
+                        record.update(
+                            workload=f"family:{group}",
+                            dataset="pictologics_pillar1",
+                            subject_id=noise,
+                            mask_id=mask,
+                            case_id=f"p1_{noise}_{mask.lower()}_n{size:03d}",
+                        )
+                        records.append(record)
+                    for repeat in (1, 2, 3):
+                        status = stop if partly and repeat == 1 else "measured"
+                        record = _record(adapter, size, repeat, status=status)
+                        records.append(record | {"workload": f"family:{group}"})
+        record, labels, titles = self._outcome_map_texts(records)
+        self.assertEqual(record["figure_id"], "figureS7_outcome_map")
+        self.assertIn("M 35", labels)
+        self.assertIn("M 2", labels)
+        self.assertEqual(
+            titles,
+            ["Pillar 1 (pooled, 36 tasks per tile)", "Pillar 2 (3 tasks per tile)"],
+        )
+        self.assertIn("tasks per tile in the panel title", record["caption"])
+
+    def test_tiles_of_unequal_size_keep_the_fraction(self) -> None:
+        # Two tasks at 128, three elsewhere: no single number for the title.
+        records = [
+            _record("mirp", size, repeat) for size in (32, 64) for repeat in (1, 2, 3)
+        ]
+        records += [
+            _record("mirp", 128, 1),
+            _record("mirp", 128, 2, status="timed_out_censored"),
+        ]
+        record, labels, titles = self._outcome_map_texts(records)
+        self.assertIn("T 1/2", labels)
+        self.assertEqual(titles, ["Pillar 2"])
+        self.assertIn("a fraction gives the measured share", record["caption"])
 
 
 class CommunityFigureTests(unittest.TestCase):

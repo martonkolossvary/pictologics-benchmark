@@ -289,7 +289,12 @@ The timing figures use letters for an outcome without a value:
 | NE | not estimable (Figure 5): the Pictologics task was censored |
 
 No censored task receives a value. The tiles of Figure S7 also have their own
-fill and hatch for each letter.
+fill and hatch for each letter. When only some tasks of a tile were measured,
+the tile shows its letter and the number of measured tasks, such as `S 16`. The
+panel title gives the tasks per tile: 36 in Pillar 1 and 3 in Pillar 2. A
+fraction such as 16/36 is too wide for a tile at the ten grid sizes of the
+release. Only when the tiles of a panel hold different numbers of tasks does a
+tile show the fraction.
 
 ### Reference lines and regions
 
