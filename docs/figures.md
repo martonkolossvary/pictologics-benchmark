@@ -145,7 +145,7 @@ The CT window is level 40 HU and width 400 HU. MRI and PET use the 1st to
 | S2 | `figureS2_noise_levels` | 183 × 190 | a: the M1 crop at five grids and three noise levels. b: mean voxels per FBN32 zone in M1 against grid edge. A hatched band and a line give the interquartile range and the median of the 153 clinical cases. | `texture_workload` in the `pillar1` and `ibsi2_phase3` manifests |
 | S3 | `figureS3_mask_effect` | 183 wide; 20 mm plus 42 mm for each mask | Runtime of M2, M3 and M4 relative to M1 on the same scene, noise level and grid. Marker: geometric mean over the noise levels. Vertical line: range. | Pillar 1 records |
 | S4 | `figureS4_patient_runtime` | 183 wide; 20 mm plus 40 mm for each group | Runtime per patient against R, for each group and modality. Points only. Open markers are timeouts at their lower bound. | Pillar 3 records |
-| S5 | `figureS5_parallel_work` | 183 × 120 | CPU time divided by wall time against R. Labelled lines mark one core and the logical core count. Open markers are calls below 10 ms. Only longer calls set the axis, so a short call above it sits at its top edge. | All records; core count from `run_spec.json` |
+| S5 | `figureS5_parallel_work` | 183 × 120 | CPU time divided by wall time against R. Lines mark one core and the logical core count, and the key names them. Open markers are calls below 10 ms. Only longer calls set the axis, so a short call above it sits at its top edge. | All records; core count from `run_spec.json` |
 | S6 | `figureS6_ratio_by_size` | 183 × 120 | Runtime relative to Pictologics at every Pillar 2 grid. Vertical line: range of the three repeat ratios. | Pillar 2 records |
 | S7 | `figureS7_outcome_map` | 183 wide; 30 mm plus 4.4 mm for each row | One tile for each library, group and grid edge, in Pillar 1 (pooled) and Pillar 2. | Pillar 1 and Pillar 2 records |
 | S8 | `figureS8_fixed_costs` | 183 × 62 | Worker memory before the first call, load time and setup time. Small points: tasks. Large marker: median. | All measured tasks |
@@ -299,7 +299,8 @@ tile show the fraction.
 ### Reference lines and regions
 
 - Reference lines are 0.8 pt solid `#404040`. They never use a library line style.
-- A direct text label names each reference line, except the line at 1 in Figures 5 and S3.
+- A direct text label names each reference line, except the line at 1 in Figures 5 and S3 and the two lines of Figure S5. In Figure S5 many calls sit on the lines, so the key names them.
+- A label starts below the right end of a horizontal line, or at the top of a vertical line. When `style.save` finds data marks, lines, arrows, a legend or other text under it, it moves the label along its line, to the other side of the line if needed, until the label is clear. If no place along the line is clear, the label is broken into two lines and tried again. If there is still no clear place, the label takes the place with the fewest marks under it and gets a white outline.
 - A region is a hatched fill with an outline, never a tint alone. An example is the clinical band in Figure S2.
 
 ### Names
@@ -312,7 +313,9 @@ tile show the fraction.
 
 ## Automatic checks
 
-`style.save` calls `check_figure` from
+`style.save` first places the reference-line labels with
+`place_reference_labels`, as described under "Reference lines and regions".
+Then it calls `check_figure` from
 [`bench/figures/checks.py`](../bench/figures/checks.py) before it writes a
 file. A problem stops the save with an error. The check finds:
 
@@ -321,8 +324,8 @@ file. A problem stops the save with an error. The check finds:
 3. text that overlaps other text by more than 1 pixel in both directions.
 
 The check ignores tick labels outside the axis range, because they are not
-drawn. It does not test text against data marks or cells. Look for these
-problems on the renders.
+drawn. Apart from the placement of reference-line labels, it does not test
+text against data marks or cells. Look for these problems on the renders.
 
 [`tests/test_figure_style.py`](../tests/test_figure_style.py) tests the style:
 
@@ -332,6 +335,7 @@ problems on the renders.
 - the passed and failed fills differ by 3:1 or more, and so do the failed fill and white;
 - `rc_params` rejects text of 7 pt;
 - `check_figure` finds small text and overlapping text;
+- a reference-line label stays at its usual place when that place is clear, moves along its line off markers that cover it, breaks into two lines when no gap is wide enough for one, and gets a white outline when no place is clear;
 - `save` writes the four files, and `accessibility_views` writes the four renders.
 
 ## Accessibility

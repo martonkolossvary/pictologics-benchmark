@@ -204,7 +204,7 @@ class PerformanceFigureTests(unittest.TestCase):
         from bench.figures import style
 
         # On Windows a call below 10 ms can show a CPU/wall ratio of 50 on two
-        # cores; the labels at one and two cores must stay apart.
+        # cores; only the longer calls set the axis.
         summary = performance.pd.DataFrame(
             {"group": group, "adapter": adapter, "R": r, "median": median}
             | {"cpu_ratio": 50.0 if median < 0.01 else 1.5}
@@ -212,10 +212,21 @@ class PerformanceFigureTests(unittest.TestCase):
             for adapter in ("pictologics", "mirp")
             for r, median in ((1e3, 0.0004), (1e5, 0.2), (1e6, 2.0))
         )
-        record = performance.parallel_work(
-            summary, self.root / "parallel", logical_cpus=2
-        )
+        with mock.patch.object(style, "save", wraps=style.save) as save:
+            record = performance.parallel_work(
+                summary, self.root / "parallel", logical_cpus=2
+            )
         self.assertEqual(record["figure_id"], "figureS5_parallel_work")
+        fig = save.call_args.args[0]
+        panels = fig.axes[: len(style.GROUPS)]
+        self.assertLess(max(ax.get_ylim()[1] for ax in panels), 5.0)
+        # Many calls sit on the lines at one core and at the core count, so
+        # the key names the lines and no panel has a line label.
+        self.assertEqual([text.get_text() for ax in panels for text in ax.texts], [])
+        (key_text,) = fig.axes[len(style.GROUPS)].texts
+        self.assertIn("one core (at 1)", key_text.get_text())
+        self.assertIn("all 2 logical cores (at 2)", key_text.get_text())
+        self.assertIn("the line at 2 marks all 2 logical cores", record["caption"])
 
     def test_every_figure_passes_the_layout_checks(self) -> None:
         records = performance.build_performance_figures(

@@ -208,15 +208,20 @@ def reference_line(
     y: float | None = None,
     label: str | None = None,
 ) -> None:
-    """Draw a labelled reference line that never looks like a series."""
+    """Draw a labelled reference line that never looks like a series.
+
+    The label starts at the top of a vertical line or below the right end of a
+    horizontal one.  ``save`` moves it along its line when data or other text
+    cover that place (``checks.place_reference_labels``).
+    """
 
     if x is not None:
-        ax.axvline(x, color=REFERENCE_LINE, linewidth=0.8, zorder=1)
+        vertical = ax.axvline(x, color=REFERENCE_LINE, linewidth=0.8, zorder=1)
     if y is not None:
-        ax.axhline(y, color=REFERENCE_LINE, linewidth=0.8, zorder=1)
+        horizontal = ax.axhline(y, color=REFERENCE_LINE, linewidth=0.8, zorder=1)
     if label:
         if x is not None:
-            ax.annotate(
+            text = ax.annotate(
                 label,
                 (x, 1.0),
                 xycoords=("data", "axes fraction"),
@@ -226,9 +231,10 @@ def reference_line(
                 va="top",
                 color=INK_SECONDARY,
             )
+            text.reference_line = vertical
         else:
             # Below the line at the right, clear of labels above the axes.
-            ax.annotate(
+            text = ax.annotate(
                 label,
                 (1.0, y),
                 xycoords=("axes fraction", "data"),
@@ -238,6 +244,7 @@ def reference_line(
                 va="top",
                 color=INK_SECONDARY,
             )
+            text.reference_line = horizontal
 
 
 def save(
@@ -250,8 +257,9 @@ def save(
 ) -> dict[str, Any]:
     """Write PDF, SVG and 600 dpi PNG plus a sidecar with caption and alt text."""
 
-    from bench.figures.checks import check_figure
+    from bench.figures.checks import check_figure, place_reference_labels
 
+    place_reference_labels(fig)
     problems = check_figure(fig)
     if problems:
         raise ValueError(f"{stem.name} fails the figure checks: " + "; ".join(problems))

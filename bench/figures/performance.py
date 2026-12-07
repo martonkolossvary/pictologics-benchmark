@@ -1222,6 +1222,18 @@ def parallel_work(
         float(logical_cpus or 0), float(reliable.max()) if len(reliable) else 0.0, 2.0
     )
     data["cpu_ratio"] = data["cpu_ratio"].clip(upper=top * 1.08)
+    cores = logical_cpus if logical_cpus and logical_cpus > 1 else None
+    if cores:
+        lines_key = (
+            f"lines: one core (at 1)\nand all {cores} logical cores (at {cores})"
+        )
+        lines_caption = (
+            f"The line at 1 marks one core, and the line at {cores} marks all "
+            f"{cores} logical cores of the machine. "
+        )
+    else:
+        lines_key = "line at 1: one core"
+        lines_caption = "The line at 1 marks one core. "
     groups = _groups_present(data)
     adapters = _adapters_present(data)
     with style.figure(
@@ -1254,11 +1266,11 @@ def parallel_work(
                     linewidth=0.7,
                     zorder=3,
                 )
-            style.reference_line(ax, y=1.0, label="one core")
-            if logical_cpus and logical_cpus > 1:
-                style.reference_line(
-                    ax, y=float(logical_cpus), label=f"{logical_cpus} logical cores"
-                )
+            # Many calls sit on these lines, so the key names them instead of
+            # a label in each panel.
+            style.reference_line(ax, y=1.0)
+            if cores:
+                style.reference_line(ax, y=float(cores))
             ax.set_xscale("log")
             _major_log_ticks(ax)
             ax.set_ylim(0, top * 1.12)
@@ -1281,14 +1293,15 @@ def parallel_work(
             for k in adapters
         ]
         key.legend(handles=handles, loc="upper left", title="Package")
+        # Below the legend, from the bottom of the key up.
         key.text(
             0.0,
-            0.2,
-            "open markers: calls below 10 ms,\nwhere the CPU clock is coarse;\n"
-            "a higher value sits at the top",
+            0.0,
+            f"{lines_key}\n\nopen markers: calls below 10 ms,\n"
+            "where the CPU clock is coarse;\na higher value sits at the top",
             transform=key.transAxes,
             ha="left",
-            va="top",
+            va="bottom",
         )
         for ax in axes[len(groups) + 1 :]:
             ax.axis("off")
@@ -1298,7 +1311,9 @@ def parallel_work(
             caption=(
                 "Parallel work: CPU time divided by wall time of the calculation calls (median "
                 "of three processes), against ROI voxels R, for all cases. A value above 1 means "
-                "the call used more than one core. Pictologics runs explicit parallel kernels; "
+                "the call used more than one core. "
+                f"{lines_caption}"
+                "Pictologics runs explicit parallel kernels; "
                 "MEDimage and MIRP morphology use threads of their maths libraries. Open markers "
                 "are calls shorter than 10 ms, where the CPU clock resolution limits the ratio. "
                 "Only the longer calls set the axis; a short call above it sits at its top edge."

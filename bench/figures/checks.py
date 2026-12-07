@@ -6,9 +6,11 @@ from itertools import combinations
 from pathlib import Path
 
 import numpy as np
-from matplotlib.text import Text
+from matplotlib import patheffects
+from matplotlib.collections import PathCollection
+from matplotlib.text import Annotation, Text
 
-from bench.figures.style import MIN_FONT_PT
+from bench.figures.style import MIN_FONT_PT, WHITE
 
 # Machado, Oliveira and Fernandes (2009), severity 1.0, applied in linear RGB.
 CVD_MATRICES = {
@@ -90,6 +92,231 @@ def check_figure(fig, *, min_font_pt: float = MIN_FONT_PT) -> list[str]:
         if overlap_x > 1 and overlap_y > 1:
             problems.append(f"text overlaps: {first!r} and {second!r}")
     return problems
+
+
+def _marker_circles(ax, renderer) -> np.ndarray:
+    """Centres and radii, in pixels, of the data markers drawn in ``ax``."""
+
+    per_point = renderer.points_to_pixels(1.0)
+    circles = []
+    for collection in ax.collections:
+        if not isinstance(collection, PathCollection) or not collection.get_visible():
+            continue
+        offsets = np.asarray(collection.get_offsets(), dtype=float).reshape(-1, 2)
+        if not len(offsets):
+            continue
+        centres = collection.get_offset_transform().transform(offsets)
+        sizes = collection.get_sizes()
+        sizes = np.resize(sizes if len(sizes) else [36.0], len(centres))
+        circles += [
+            (x, y, np.sqrt(size) / 2 * per_point)
+            for (x, y), size in zip(centres, sizes)
+        ]
+    for line in ax.lines:
+        if line.get_visible() and line.get_marker() not in (None, "None", "", " "):
+            centres = line.get_transform().transform(
+                np.asarray(line.get_xydata(), dtype=float)
+            )
+            radius = line.get_markersize() / 2 * per_point
+            circles += [(x, y, radius) for x, y in centres]
+    array = np.asarray(circles, dtype=float).reshape(-1, 3)
+    return array[np.isfinite(array).all(axis=1)]
+
+
+def _drawn_lines(ax, own) -> list[np.ndarray]:
+    """Vertices, in pixels, of every drawn line in ``ax`` but the label's own."""
+
+    paths = []
+    for line in ax.lines:
+        if line is own or not line.get_visible():
+            continue
+        if line.get_linestyle() in ("None", "", " "):
+            continue
+        xy = line.get_transform().transform(np.asarray(line.get_xydata(), dtype=float))
+        xy = xy[np.isfinite(xy).all(axis=1)]
+        if len(xy) > 1:
+            paths.append(xy)
+    return paths
+
+
+def _segment_meets_box(start, end, box) -> bool:
+    """Liang-Barsky clipping: True when the segment passes through the box."""
+
+    (x0, y0), (x1, y1) = start, end
+    low, high = 0.0, 1.0
+    for step, room in (
+        (x0 - x1, x0 - box.x0),
+        (x1 - x0, box.x1 - x0),
+        (y0 - y1, y0 - box.y0),
+        (y1 - y0, box.y1 - y0),
+    ):
+        if step == 0:
+            if room < 0:
+                return False
+            continue
+        bound = room / step
+        if step < 0:
+            low = max(low, bound)
+        else:
+            high = min(high, bound)
+        if low > high:
+            return False
+    return True
+
+
+def _covered(box, circles, paths, boxes) -> int:
+    """Count the markers, lines and other boxes that the text box touches."""
+
+    count = 0
+    if len(circles):
+        nearest_x = np.clip(circles[:, 0], box.x0, box.x1)
+        nearest_y = np.clip(circles[:, 1], box.y0, box.y1)
+        distance = (circles[:, 0] - nearest_x) ** 2 + (circles[:, 1] - nearest_y) ** 2
+        count += int((distance < circles[:, 2] ** 2).sum())
+    for xy in paths:
+        count += any(_segment_meets_box(a, b, box) for a, b in zip(xy[:-1], xy[1:]))
+    count += sum(
+        min(box.x1, other.x1) > max(box.x0, other.x0)
+        and min(box.y1, other.y1) > max(box.y0, other.y0)
+        for other in boxes
+    )
+    return count
+
+
+def _places(horizontal: bool):
+    """Places for a line label, the usual one first: (anchor, offset, ha, va).
+
+    The anchor is the position along the line as an axes fraction.  A label
+    slides from the right end (or the top) of its line to the other end, on
+    one side of the line and then on the other.
+    """
+
+    stops = [1.0 - 0.05 * index for index in range(20)]
+    if horizontal:
+        for stop in stops:
+            yield stop, (-2, -2), "right", "top"
+            yield stop, (-2, 2), "right", "bottom"
+        yield 0.0, (2, -2), "left", "top"
+        yield 0.0, (2, 2), "left", "bottom"
+    else:
+        for stop in stops:
+            yield stop, (2, -2), "left", "top"
+            yield stop, (-2, -2), "right", "top"
+        yield 0.0, (2, 2), "left", "bottom"
+        yield 0.0, (-2, 2), "right", "bottom"
+
+
+def _two_lines(text: str) -> str | None:
+    """The label broken at the space nearest its middle; None if it cannot be."""
+
+    spaces = [index for index, char in enumerate(text) if char == " "]
+    if not spaces or "\n" in text:
+        return None
+    middle = min(spaces, key=lambda index: abs(index - len(text) / 2))
+    return text[:middle] + "\n" + text[middle + 1 :]
+
+
+def _move(label, horizontal: bool, place) -> None:
+    stop, offset, ha, va = place
+    label.xy = (stop, label.xy[1]) if horizontal else (label.xy[0], stop)
+    label.xyann = offset
+    label.set_horizontalalignment(ha)
+    label.set_verticalalignment(va)
+
+
+def _best_place(label, horizontal: bool, area, obstacles, renderer):
+    """The first clear place inside the axes, else the one that touches least.
+
+    Return (number touched, place), or None when no place fits in the axes.
+    """
+
+    best = None
+    for place in _places(horizontal):
+        _move(label, horizontal, place)
+        box = label.get_window_extent(renderer)
+        if (
+            box.x0 < area.x0 - 1
+            or box.x1 > area.x1 + 1
+            or box.y0 < area.y0 - 1
+            or box.y1 > area.y1 + 1
+        ):
+            continue
+        covered = _covered(box, *obstacles)
+        if best is None or covered < best[0]:
+            best = (covered, place)
+        if covered == 0:
+            break
+    return best
+
+
+def place_reference_labels(fig) -> None:
+    """Move each reference-line label along its line to a place clear of data.
+
+    A label stays at its usual place, the right end of the line (the top for a
+    vertical line), when no marker, line, arrow, legend or other text covers
+    it.  Otherwise it takes the first clear place along the line.  If no place
+    is clear, the label is broken into two lines, which fit in more places,
+    and tried again.  If there is still no clear place, it takes the place
+    that touches the fewest and gets a white outline, so that it stays
+    readable.
+    """
+
+    labels = [
+        text
+        for text in fig.findobj(Annotation)
+        if getattr(text, "reference_line", None) is not None
+    ]
+    if not labels:
+        return
+    fig.canvas.draw()
+    renderer = fig.canvas.get_renderer()
+    for label in labels:
+        ax = label.axes
+        area = ax.get_window_extent(renderer)
+        boxes = [
+            text.get_window_extent(renderer)
+            for text in _visible_texts(fig)
+            if text is not label
+        ]
+        boxes += [
+            text.arrow_patch.get_window_extent(renderer)
+            for text in ax.texts
+            if isinstance(text, Annotation) and text.arrow_patch is not None
+        ]
+        legend = ax.get_legend()
+        if legend is not None and legend.get_visible():
+            boxes.append(legend.get_window_extent(renderer))
+        obstacles = (
+            _marker_circles(ax, renderer),
+            _drawn_lines(ax, label.reference_line),
+            boxes,
+        )
+        ydata = label.reference_line.get_ydata()
+        horizontal = ydata[0] == ydata[-1]
+        one_line = label.get_text()
+        best = None
+        for text in (one_line, _two_lines(one_line)):
+            if text is None:
+                continue
+            label.set_text(text)
+            found = _best_place(label, horizontal, area, obstacles, renderer)
+            # On a tie the label keeps one line.
+            if found is not None and (best is None or found[0] < best[0]):
+                best = (*found, text)
+            if best is not None and best[0] == 0:
+                break
+        if best is None:
+            # No place fits inside the axes: back to the usual place.
+            label.set_text(one_line)
+            _move(label, horizontal, next(_places(horizontal)))
+            continue
+        covered, place, text = best
+        label.set_text(text)
+        _move(label, horizontal, place)
+        if covered:
+            label.set_path_effects(
+                [patheffects.withStroke(linewidth=2.5, foreground=WHITE)]
+            )
 
 
 def _to_linear(rgb: np.ndarray) -> np.ndarray:
