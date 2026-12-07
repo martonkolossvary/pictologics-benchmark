@@ -3,6 +3,7 @@ from __future__ import annotations
 import gzip
 import hashlib
 import json
+import shutil
 import socket
 import sqlite3
 import tempfile
@@ -186,6 +187,99 @@ class SubmissionPackageTests(unittest.TestCase):
             database.commit()
         with self.assertRaisesRegex(package.PackageError, "not complete"):
             package.build_package(self.machine_root, self.result_root)
+
+    def edit_host_profile(self, **changes) -> None:
+        host = self.machine_root / "host_profile.json"
+        profile = json.loads(host.read_text(encoding="utf-8"))
+        profile.update(changes)
+        host.write_text(json.dumps(profile), encoding="utf-8")
+
+    def set_times(self, times: list[tuple[float, float]]) -> None:
+        """Give the tasks of each pillar these (wall, CPU) medians, in order."""
+
+        for pillar in package.PILLARS:
+            ledger = self.machine_root / pillar / "benchmark.sqlite3"
+            with closing(sqlite3.connect(ledger)) as database:
+                for ordinal, (wall, cpu) in enumerate(times):
+                    (text,) = database.execute(
+                        "SELECT record_json FROM tasks WHERE ordinal = ?", (ordinal,)
+                    ).fetchone()
+                    record = json.loads(text)
+                    record["duration_median_sec"] = wall
+                    record["cpu_time_median_sec"] = cpu
+                    database.execute(
+                        "UPDATE tasks SET record_json = ? WHERE ordinal = ?",
+                        (json.dumps(record), ordinal),
+                    )
+                database.commit()
+
+    def test_a_package_path_may_pass_260_characters(self) -> None:
+        # The machine ID repeats below the result folder. Windows refuses such
+        # a path unless long paths are switched on.
+        self.edit_host_profile(machine_id="m" * 64)
+        report = (
+            self.machine_root / "compliance" / "ibsi2-phase2-native-default" / "report"
+        )
+        report.mkdir(parents=True)
+        table = "t" * 100 + ".csv"
+        (report / table).write_text("adapter,passed\nmirp,1\n", encoding="utf-8")
+
+        folder = package.build_package(self.machine_root, self.result_root)
+        self.addCleanup(shutil.rmtree, validate.extended_path(folder), True)
+
+        longest = folder / "compliance" / "ibsi2-phase2-native-default" / f"{table}.gz"
+        self.assertGreater(len(str(longest)), 260)
+        self.assertEqual(validate.validate(self.repo, folder), [])
+
+    def test_the_time_check_allows_for_the_cpu_clock_of_windows(self) -> None:
+        # Windows counts CPU time in ticks of 1/64 s, so a call of 0.1 ms can
+        # show one tick. The second task has more CPU time than 16 cores give.
+        hardware = json.loads(
+            (self.machine_root / "host_profile.json").read_text(encoding="utf-8")
+        )["expected_hardware"]
+        self.edit_host_profile(expected_hardware={**hardware, "cpu_count_logical": 16})
+        self.set_times([(0.0001, 1 / 64), (1.0, 1000.0)])
+
+        problems = {}
+        for platform_key in ("Windows-AMD64", "Linux-x86_64"):
+            with mock.patch.object(
+                package, "native_platform_key", return_value=platform_key
+            ):
+                folder = package.build_package(self.machine_root, self.result_root)
+            problems[platform_key] = "\n".join(validate.validate(self.repo, folder))
+            shutil.rmtree(folder)
+
+        windows, linux = problems["Windows-AMD64"], problems["Linux-x86_64"]
+        self.assertNotIn("task task-0 has implausible times", windows)
+        self.assertIn("task task-1 has implausible times", windows)
+        self.assertIn("task task-0 has implausible times", linux)
+
+    def test_build_machine_paths_are_not_personal_data(self) -> None:
+        # Wheels built on GitHub's machines keep these paths in their metadata.
+        build_paths = {
+            "windows": "C:\\Users\\runneradmin\\AppData\\Local\\Temp\\cibw-run\\python.exe",
+            "windows_posix": "C:/Users/runneradmin/AppData/Local/Temp/cibw-run/build",
+            "macos": "/Users/runner/work/numpy/numpy/.openblas",
+            "linux": "/home/runner/work/scipy/scipy/build",
+        }
+        for pillar in package.PILLARS:
+            (self.machine_root / pillar / "run_spec.json").write_text(
+                json.dumps({"run_id": pillar, "build": build_paths}), encoding="utf-8"
+            )
+        folder = package.build_package(self.machine_root, self.result_root)
+        self.assertEqual(validate.validate(self.repo, folder), [])
+
+        (folder / "extra.txt").write_text("C:\\Users\\alice\\data\n", encoding="utf-8")
+        problems = "\n".join(validate.validate(self.repo, folder))
+        self.assertRegex(problems, r"extra\.txt: personal data 'C:.+alice'")
+
+    def test_a_file_error_stops_the_package_with_its_message(self) -> None:
+        self.environment_record.unlink()
+
+        with self.assertRaisesRegex(package.PackageError, "could not be built"):
+            package.build_package(self.machine_root, self.result_root)
+        submissions = self.machine_root / "submissions" / "machine-a"
+        self.assertEqual(list(submissions.iterdir()), [])
 
 
 class PictologicsOnlyPackageTests(unittest.TestCase):

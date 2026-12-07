@@ -31,7 +31,9 @@ This document uses these terms:
 
 Wall time comes from `time.perf_counter_ns` and CPU time from
 `time.process_time_ns`. The CPU time counts all threads of the adapter
-process.
+process. Windows counts CPU time in whole clock ticks of up to 1/64 s, so on
+Windows a call shorter than a tick shows 0 s or a full tick for each busy
+thread.
 
 Before the clock, every adapter crops its inputs to the ROI bounding box plus
 one voxel on each side. For local intensity, the margin is the sphere radius

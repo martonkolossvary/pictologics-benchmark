@@ -9,6 +9,8 @@ import tempfile
 import tomllib
 from pathlib import Path
 
+from bench.submission.validate import extended_path
+
 REPO = Path(__file__).resolve().parents[2]
 
 
@@ -93,7 +95,7 @@ def submit(package: Path) -> str:
             raise RuntimeError(
                 f"submissions/{machine_id}/{folder} is already in the repository."
             )
-        shutil.copytree(package, destination)
+        shutil.copytree(extended_path(package), destination)
         _git("add", "submissions", cwd=fork)
         _git("commit", "-m", f"Add {results} from {machine_id}", cwd=fork)
         _git("push", "--set-upstream", "origin", branch, cwd=fork)
