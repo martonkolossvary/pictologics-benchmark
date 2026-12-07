@@ -30,6 +30,7 @@ from typing import Any
 
 from bench.benchmark_ledger import RunLock, sha256_file
 from bench.env import env_dir_for_profile, load_runtime_profiles, native_platform_key
+from bench.submission.validate import extended_path
 
 REPO = Path(__file__).resolve().parents[2]
 PILLARS = ("pillar1_morphology", "pillar2_whole_anatomy", "pillar3_ibsi2_phase3")
@@ -187,7 +188,8 @@ def build_package(machine_root: Path, result_root: Path, *, scope: str = "all") 
         raise PackageError(f"the package already exists: {output}")
     scrub = Scrubber(result_root)
     pillars: dict[str, Any] = {}
-    staging = output.with_name(f".{name}.partial")
+    # On Windows the longest file path can pass 260 characters; see extended_path.
+    staging = extended_path(output.with_name(f".{name}.partial"))
     shutil.rmtree(staging, ignore_errors=True)
     try:
         _write(staging / "host_profile.json", _json(host_profile))
@@ -293,7 +295,11 @@ def build_package(machine_root: Path, result_root: Path, *, scope: str = "all") 
             raise PackageError(
                 "personal data remains:\n  " + "\n  ".join(sorted(set(leaks)))
             )
-        os.replace(staging, output)
+        os.replace(staging, extended_path(output))
+    except OSError as exc:
+        # A file error stops the package stage with its message, not a traceback.
+        shutil.rmtree(staging, ignore_errors=True)
+        raise PackageError(f"the package could not be built: {exc}") from exc
     except BaseException:
         shutil.rmtree(staging, ignore_errors=True)
         raise

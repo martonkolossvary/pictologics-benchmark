@@ -78,6 +78,8 @@ The pillars are `pillar1_morphology`, `pillar2_whole_anatomy` and `pillar3_ibsi2
 
 The package leaves out the staged input copies, the raw payload files, the SQLite ledger and the run lock. It also leaves out the reports and the figures. From the error output of an adapter (`adapter_stderr`), it keeps the last 4,096 characters.
 
+The machine ID occurs twice in the package path, so on Windows a file path can be longer than 260 characters. Windows refuses such a path unless long paths are switched on. The package builder, the check and the submit stage therefore use the extended path form (`\\?\`), which has no such limit. The submit stage also clones the repository with `core.longpaths=true`, so that git accepts these paths. A file error stops the package stage with its message.
+
 ## How the package removes personal data
 
 The package builder does these steps:
@@ -141,7 +143,7 @@ The validator checks these items:
 - For the current release, the package holds the three pillars, and each pillar holds all tasks that the release lock schedules. For a Pictologics-only package, that is the scheduled count divided by the number of libraries in the release.
 - For the current release, each task record names its library and feature group, and it comes from the main contract ([`configs/benchmark/main.json`](../configs/benchmark/main.json)). A screen or a quick run thus fails the check.
 - For the current release, the package holds one environment record for each library lock of its platform (only the Pictologics lock for a Pictologics-only package). Each environment holds exactly the packages of its lock.
-- No file holds a personal path (`/Users/<name>`, `/home/<name>`, `C:\Users\<name>`) or an email address.
+- No file holds a personal path (`/Users/<name>`, `/home/<name>`, `C:\Users\<name>`) or an email address. The build users of GitHub's machines are not personal: wheels built there keep paths of `runner` (macOS and Linux) and `runneradmin` (Windows) in their build information.
 
 To run the same check on your computer, use the controller Python in the repository folder:
 
@@ -152,4 +154,4 @@ On Windows, a plain `python` can be the Microsoft Store placeholder, which runs 
 
 ## Known limit
 
-The checksums prove that a package is complete and consistent. They do not prove that its timings are genuine. The time check rejects only impossible values: a wall time of zero or less, or a CPU time above wall time × (logical CPUs + 1).
+The checksums prove that a package is complete and consistent. They do not prove that its timings are genuine. The time check rejects only impossible values: a wall time of zero or less, or a CPU time above (wall time + t) × (logical CPUs + 1). For a Windows package, t is 1/64 s, because Windows counts CPU time in clock ticks of up to 1/64 s: a call of 0.1 ms can show 15.6 ms of CPU time. For other packages, t is 0.
