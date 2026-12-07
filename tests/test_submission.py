@@ -3,6 +3,7 @@ from __future__ import annotations
 import gzip
 import hashlib
 import json
+import shutil
 import socket
 import sqlite3
 import tempfile
@@ -14,7 +15,7 @@ from unittest import mock
 
 from bench.env import native_platform_key
 from bench.reproduce.host_profile import write_host_profile
-from bench.submission import package, validate
+from bench.submission import package, submit, validate
 
 LOCK_FILE = (
     f"reproducibility/environment-locks/{native_platform_key().lower()}/fake.txt"
@@ -186,6 +187,302 @@ class SubmissionPackageTests(unittest.TestCase):
             database.commit()
         with self.assertRaisesRegex(package.PackageError, "not complete"):
             package.build_package(self.machine_root, self.result_root)
+
+    def edit_host_profile(self, **changes) -> None:
+        host = self.machine_root / "host_profile.json"
+        profile = json.loads(host.read_text(encoding="utf-8"))
+        profile.update(changes)
+        host.write_text(json.dumps(profile), encoding="utf-8")
+
+    def set_times(self, times: list[tuple[float, float]]) -> None:
+        """Give the tasks of each pillar these (wall, CPU) medians, in order."""
+
+        for pillar in package.PILLARS:
+            ledger = self.machine_root / pillar / "benchmark.sqlite3"
+            with closing(sqlite3.connect(ledger)) as database:
+                for ordinal, (wall, cpu) in enumerate(times):
+                    (text,) = database.execute(
+                        "SELECT record_json FROM tasks WHERE ordinal = ?", (ordinal,)
+                    ).fetchone()
+                    record = json.loads(text)
+                    record["duration_median_sec"] = wall
+                    record["cpu_time_median_sec"] = cpu
+                    database.execute(
+                        "UPDATE tasks SET record_json = ? WHERE ordinal = ?",
+                        (json.dumps(record), ordinal),
+                    )
+                database.commit()
+
+    def long_package(self) -> tuple[Path, str]:
+        """Build a package whose longest file path passes 260 characters.
+
+        The machine ID repeats below the result folder. Windows refuses such a
+        path unless long paths are switched on.
+        """
+
+        self.edit_host_profile(machine_id="m" * 64)
+        report = (
+            self.machine_root / "compliance" / "ibsi2-phase2-native-default" / "report"
+        )
+        report.mkdir(parents=True)
+        table = "t" * 100 + ".csv"
+        (report / table).write_text("adapter,passed\nmirp,1\n", encoding="utf-8")
+        folder = package.build_package(self.machine_root, self.result_root)
+        self.addCleanup(shutil.rmtree, validate.extended_path(folder), True)
+        return folder, f"compliance/ibsi2-phase2-native-default/{table}.gz"
+
+    def test_a_package_path_may_pass_260_characters(self) -> None:
+        folder, longest = self.long_package()
+
+        self.assertGreater(len(str(folder / longest)), 260)
+        self.assertEqual(validate.validate(self.repo, folder), [])
+
+    def test_the_submit_stage_sends_a_package_with_long_paths(self) -> None:
+        folder, longest = self.long_package()
+        clones: list[Path] = []
+        clone_flags: list[str] = []
+        staged: list[bool] = []
+
+        def gh(*arguments: str) -> str:
+            if arguments[:2] == ("api", "user"):
+                return "owner"
+            if arguments[:2] == ("repo", "clone"):
+                clones.append(Path(arguments[3]))
+                # The repository holds the packages of other machines.
+                other = clones[0] / "submissions" / ("o" * 64) / folder.name / longest
+                validate.extended_path(other).parent.mkdir(parents=True)
+                validate.extended_path(other).write_bytes(b"")
+                clone_flags.extend(arguments[5:])
+                return ""
+            if arguments[:2] == ("pr", "create"):
+                return "https://github.com/owner/benchmark/pull/9"
+            raise AssertionError(arguments)
+
+        def git(*arguments: str, cwd: Path) -> None:
+            if arguments[0] == "add":
+                copy = cwd / "submissions" / folder.parent.name / folder.name
+                staged.append(validate.extended_path(copy / longest).is_file())
+
+        with (
+            mock.patch.object(submit, "repository", return_value="owner/benchmark"),
+            mock.patch.object(submit.shutil, "which", return_value="gh"),
+            mock.patch.object(
+                submit.subprocess, "run", return_value=SimpleNamespace(returncode=0)
+            ),
+            mock.patch.object(submit, "_gh", side_effect=gh),
+            mock.patch.object(submit, "_git", side_effect=git),
+        ):
+            url = submit.submit(folder)
+
+        self.assertEqual(url, "https://github.com/owner/benchmark/pull/9")
+        self.assertEqual(staged, [True])
+        self.assertIn("core.longpaths=true", clone_flags)
+        # On Windows, a file left in the clone with a long path makes the
+        # temporary folder fail to delete itself, and the call above raises.
+        self.assertFalse(clones[0].parent.exists())
+
+    def test_the_time_check_allows_for_the_cpu_clock_of_windows(self) -> None:
+        # Windows counts CPU time in ticks of 1/64 s, so a call of 0.1 ms can
+        # show one tick. The second task has more CPU time than 16 cores give.
+        hardware = json.loads(
+            (self.machine_root / "host_profile.json").read_text(encoding="utf-8")
+        )["expected_hardware"]
+        self.edit_host_profile(expected_hardware={**hardware, "cpu_count_logical": 16})
+        self.set_times([(0.0001, 1 / 64), (1.0, 1000.0)])
+
+        problems = {}
+        for platform_key in ("Windows-AMD64", "Linux-x86_64"):
+            with mock.patch.object(
+                package, "native_platform_key", return_value=platform_key
+            ):
+                folder = package.build_package(self.machine_root, self.result_root)
+            problems[platform_key] = "\n".join(validate.validate(self.repo, folder))
+            shutil.rmtree(folder)
+
+        windows, linux = problems["Windows-AMD64"], problems["Linux-x86_64"]
+        self.assertNotIn("task task-0 has implausible times", windows)
+        self.assertIn("task task-1 has implausible times", windows)
+        self.assertIn("task task-0 has implausible times", linux)
+
+    def test_build_machine_paths_are_not_personal_data(self) -> None:
+        # Wheels built on GitHub's machines keep these paths in their metadata.
+        build_paths = {
+            "windows": "C:\\Users\\runneradmin\\AppData\\Local\\Temp\\cibw-run\\python.exe",
+            "windows_posix": "C:/Users/runneradmin/AppData/Local/Temp/cibw-run/build",
+            "macos": "/Users/runner/work/numpy/numpy/.openblas",
+            "linux": "/home/runner/work/scipy/scipy/build",
+        }
+        for pillar in package.PILLARS:
+            (self.machine_root / pillar / "run_spec.json").write_text(
+                json.dumps({"run_id": pillar, "build": build_paths}), encoding="utf-8"
+            )
+        folder = package.build_package(self.machine_root, self.result_root)
+        self.assertEqual(validate.validate(self.repo, folder), [])
+
+        (folder / "extra.txt").write_text("C:\\Users\\alice\\data\n", encoding="utf-8")
+        problems = "\n".join(validate.validate(self.repo, folder))
+        self.assertRegex(problems, r"extra\.txt: personal data 'C:.+alice'")
+
+    def test_a_file_error_stops_the_package_with_its_message(self) -> None:
+        self.environment_record.unlink()
+
+        with self.assertRaisesRegex(package.PackageError, "could not be built"):
+            package.build_package(self.machine_root, self.result_root)
+        submissions = self.machine_root / "submissions" / "machine-a"
+        self.assertEqual(list(submissions.iterdir()), [])
+
+
+class PictologicsOnlyPackageTests(unittest.TestCase):
+    """A Pictologics-only package holds one library's tasks and environment."""
+
+    LOCKS = {
+        name: f"reproducibility/environment-locks/{native_platform_key().lower()}/"
+        f"{name}.txt"
+        for name in ("pictologics", "mirp")
+    }
+
+    def setUp(self) -> None:
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name).resolve()
+        self.repo = self.root / "repo"
+        (self.repo / "reproducibility").mkdir(parents=True)
+        (self.repo / "submissions").mkdir()
+        files = {
+            "configs/benchmark/main.json": "c" * 64,
+            "configs/adapters/pictologics.yaml": "1" * 64,
+            "configs/adapters/mirp.yaml": "2" * 64,
+            **{path: "e" * 64 for path in self.LOCKS.values()},
+        }
+        lock = self.repo / "reproducibility" / "release-lock.json"
+        # Two libraries with two tasks each in every pillar.
+        lock.write_text(
+            json.dumps(
+                {
+                    "files": files,
+                    "workspace": {"scheduled_tasks": dict.fromkeys(package.PILLARS, 4)},
+                }
+            ),
+            encoding="utf-8",
+        )
+        (self.repo / "submissions" / "accepted_releases.json").write_text(
+            json.dumps(
+                {"release_lock_sha256": [hashlib.sha256(lock.read_bytes()).hexdigest()]}
+            ),
+            encoding="utf-8",
+        )
+        self.result_root = self.root / "results"
+        environments = {}
+        for name, path in self.LOCKS.items():
+            folder = self.root / "env" / name
+            folder.mkdir(parents=True)
+            (folder / "environment.json").write_text(
+                json.dumps(
+                    {
+                        "environment_lock": {
+                            "path": path,
+                            "sha256": "e" * 64,
+                            "freeze_sha256": "d" * 64,
+                        },
+                        "freeze_sha256": "d" * 64,
+                    }
+                ),
+                encoding="utf-8",
+            )
+            environments[name] = SimpleNamespace(folder=folder)
+        for patcher in (
+            mock.patch.object(package, "REPO", self.repo),
+            mock.patch.object(
+                package, "load_runtime_profiles", return_value=environments
+            ),
+            mock.patch.object(
+                package, "env_dir_for_profile", side_effect=lambda p: p.folder
+            ),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def run_folder(
+        self, adapters: tuple[str, str], *, run: str = "main_pictologics"
+    ) -> Path:
+        machine_root = self.result_root / "machine-a"
+        write_host_profile(machine_root / "host_profile.json", "machine-a")
+        for pillar in package.PILLARS:
+            _ledger(
+                machine_root / pillar,
+                [
+                    {
+                        "task_status": "measured",
+                        "adapter": adapter,
+                        "workload": "group_texture",
+                        "endpoint_contract_sha256": "c" * 64,
+                        "run_id": f"{pillar}_{run}",
+                        "duration_median_sec": 1.0,
+                        "cpu_time_median_sec": 0.5,
+                    }
+                    for adapter in adapters
+                ],
+            )
+            (machine_root / pillar / "run_spec.json").write_text("{}", encoding="utf-8")
+        return machine_root
+
+    def test_a_pictologics_only_package_passes_its_check(self) -> None:
+        machine_root = self.run_folder(("pictologics", "pictologics"))
+        folder = package.build_package(
+            machine_root, self.result_root, scope="pictologics"
+        )
+
+        self.assertRegex(folder.name, r"^\d{4}-\d{2}-\d{2}-pictologics$")
+        self.assertEqual(validate.validate(self.repo, folder), [])
+        self.assertEqual(
+            sorted(path.name for path in (folder / "environment").iterdir()),
+            ["pictologics.json"],
+        )
+        summary = json.loads((folder / "submission.json").read_text("utf-8"))
+        self.assertEqual(summary["scope"], "pictologics")
+
+    def test_the_check_finds_another_library_and_a_wrong_folder_name(self) -> None:
+        machine_root = self.run_folder(("pictologics", "mirp"))
+        folder = package.build_package(
+            machine_root, self.result_root, scope="pictologics"
+        )
+        problems = "\n".join(validate.validate(self.repo, folder))
+        self.assertIn("pillar1_morphology: 1 tasks are not pictologics tasks", problems)
+
+        renamed = folder.rename(folder.with_name(folder.name[:10]))
+        problems = "\n".join(validate.validate(self.repo, renamed))
+        self.assertIn("the folder name and the scope", problems)
+
+    def test_full_run_records_cannot_pass_as_a_pictologics_only_run(self) -> None:
+        # The Pictologics tasks of a full run, filtered and relabelled.
+        machine_root = self.run_folder(("pictologics", "pictologics"), run="main")
+        folder = package.build_package(
+            machine_root, self.result_root, scope="pictologics"
+        )
+        problems = "\n".join(validate.validate(self.repo, folder))
+        self.assertIn(
+            "pillar1_morphology: the run IDs of 2 tasks do not fit the scope", problems
+        )
+
+    def test_an_unknown_scope_is_a_problem_not_a_crash(self) -> None:
+        machine_root = self.run_folder(("pictologics", "pictologics"))
+        folder = package.build_package(
+            machine_root, self.result_root, scope="pictologics"
+        )
+        summary = folder / "submission.json"
+        summary.write_text(
+            json.dumps({**json.loads(summary.read_text("utf-8")), "scope": ["x"]}),
+            encoding="utf-8",
+        )
+        problems = "\n".join(validate.validate(self.repo, folder))
+        self.assertIn("unknown scope ['x']", problems)
+
+    def test_a_full_run_package_must_hold_every_task(self) -> None:
+        machine_root = self.run_folder(("pictologics", "pictologics"))
+        folder = package.build_package(machine_root, self.result_root)
+
+        problems = "\n".join(validate.validate(self.repo, folder))
+        self.assertIn("pillar1_morphology: 2 tasks; the release schedules 4", problems)
 
 
 if __name__ == "__main__":

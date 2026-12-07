@@ -9,6 +9,8 @@ import tempfile
 import tomllib
 from pathlib import Path
 
+from bench.submission.validate import extended_path
+
 REPO = Path(__file__).resolve().parents[2]
 
 
@@ -62,36 +64,56 @@ def submit(package: Path) -> str:
             "The GitHub CLI (gh) is missing or not logged in.\n"
             + manual_steps(package, target)
         )
-    machine_id, date = package.parent.name, package.name
+    # The folder is <date> for a full run and <date>-pictologics for a
+    # Pictologics-only run.
+    machine_id, folder = package.parent.name, package.name
+    date = folder[:10]
+    results = (
+        "Pictologics-only benchmark results" if folder != date else "benchmark results"
+    )
     login = _gh("api", "user", "--jq", ".login")
     owner, name = target.split("/")
-    branch = f"results-{machine_id}-{date}"
+    branch = f"results-{machine_id}-{folder}"
     with tempfile.TemporaryDirectory() as temporary:
         # GitHub lets no account fork its own repository, so the owner
         # pushes the branch to the repository itself.
         if login.lower() != owner.lower():
             _gh("repo", "fork", target, "--clone=false")
         fork = Path(temporary) / "fork"
-        _gh(
-            "repo",
-            "clone",
-            f"{login}/{name}",
-            str(fork),
-            "--",
-            "--depth",
-            "1",
-        )
-        _git("checkout", "-b", branch, cwd=fork)
-        destination = fork / "submissions" / machine_id / date
-        shutil.copytree(package, destination)
-        _git("add", "submissions", cwd=fork)
-        _git("commit", "-m", f"Add benchmark results from {machine_id}", cwd=fork)
-        _git("push", "--set-upstream", "origin", branch, cwd=fork)
+        try:
+            _gh(
+                "repo",
+                "clone",
+                f"{login}/{name}",
+                str(fork),
+                "--",
+                "--depth",
+                "1",
+                # Git for Windows then accepts paths over 260 characters.
+                "--config",
+                "core.longpaths=true",
+            )
+            _git("checkout", "-b", branch, cwd=fork)
+            destination = extended_path(fork / "submissions" / machine_id / folder)
+            if destination.exists():
+                raise RuntimeError(
+                    f"submissions/{machine_id}/{folder} is already in the repository."
+                )
+            shutil.copytree(extended_path(package), destination)
+            _git("add", "submissions", cwd=fork)
+            _git("commit", "-m", f"Add {results} from {machine_id}", cwd=fork)
+            _git("push", "--set-upstream", "origin", branch, cwd=fork)
+        finally:
+            # The packages in the clone can have paths over 260 characters,
+            # which the temporary folder cannot delete on Windows. The extended
+            # form can. Git's read-only files stay, and the temporary folder
+            # deletes them.
+            shutil.rmtree(extended_path(fork), ignore_errors=True)
         return _gh(
             "pr", "create",
             "--repo", target,
             "--head", f"{login}:{branch}",
-            "--title", f"Benchmark results from {machine_id} ({date})",
+            "--title", f"{results[0].upper()}{results[1:]} from {machine_id} ({date})",
             "--body",
             "Result package made by reproduce. The submission check verifies it.",
         )  # fmt: skip

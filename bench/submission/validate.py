@@ -17,7 +17,9 @@ import sys
 from pathlib import Path
 
 MACHINE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
-DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+# <date> for a full run, <date>-pictologics for a Pictologics-only run.
+FOLDER = re.compile(r"^\d{4}-\d{2}-\d{2}(?:-(?P<scope>pictologics))?$")
+SCOPES = {"all", "pictologics"}
 LIMIT_BYTES = 45 * 1024**2
 STATUSES = {
     "measured",
@@ -29,13 +31,37 @@ STATUSES = {
     "failed",
 }
 FORBIDDEN_KEYS = {"serial", "serial_number", "hardware_uuid", "hostname", "udid"}
-# Personal paths.  Wheel build machines leave /Users/runner in package metadata.
+# Personal paths.  Wheels built on GitHub's machines leave the build user's
+# paths in their metadata: runner on macOS and Linux, runneradmin on Windows.
+BUILD_USER = r"(?:runner|runneradmin)(?=[\\/])"
 LEAKS = (
-    re.compile(r"/Users/(?!runner/|\{)[^/\s\"']+"),
-    re.compile(r"/home/(?!runner/|\{)[^/\s\"']+"),
-    re.compile(r"[A-Za-z]:\\\\?Users\\\\?(?!\{)[^\\\s\"']+"),
+    re.compile(rf"/Users/(?!{BUILD_USER}|\{{)[^/\s\"']+"),
+    re.compile(rf"/home/(?!{BUILD_USER}|\{{)[^/\s\"']+"),
+    re.compile(rf"[A-Za-z]:\\\\?Users\\\\?(?!{BUILD_USER}|\{{)[^\\\s\"']+"),
     re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z0-9.-]*[A-Za-z]{2,}"),
 )
+# Windows counts process CPU time in clock ticks of up to 1/64 s, so a call
+# shorter than a tick can show a whole tick for each busy thread.
+WINDOWS_CPU_TICK_SEC = 1 / 64
+
+
+def extended_path(path: Path) -> Path:
+    r"""Return ``path`` in a form that Windows accepts beyond 260 characters.
+
+    Unless long paths are switched on, Windows refuses a path of 260
+    characters or more.  A package path repeats the machine ID below the
+    result folder, so it can be that long.  The ``\\?\`` form has no such
+    limit.  Other systems get the path unchanged.
+    """
+
+    if sys.platform != "win32":
+        return path
+    text = str(path.resolve())
+    if text.startswith("\\\\?\\"):
+        return Path(text)
+    if text.startswith("\\\\"):
+        return Path("\\\\?\\UNC\\" + text[2:])
+    return Path("\\\\?\\" + text)
 
 
 def _sha256(path: Path) -> str:
@@ -59,8 +85,13 @@ def _keys(value) -> set[str]:
 
 def validate(repo: Path, folder: Path) -> list[str]:
     problems: list[str] = []
-    if not (MACHINE_ID.match(folder.parent.name) and DATE.match(folder.name)):
-        return [f"{folder} is not submissions/<machine-id>/<YYYY-MM-DD>"]
+    folder_name = FOLDER.match(folder.name)
+    if not (MACHINE_ID.match(folder.parent.name) and folder_name):
+        return [
+            f"{folder} is not submissions/<machine-id>/<YYYY-MM-DD> "
+            "or submissions/<machine-id>/<YYYY-MM-DD>-pictologics"
+        ]
+    folder = extended_path(folder)
     files = sorted(
         path.relative_to(folder).as_posix()
         for path in folder.rglob("*")
@@ -85,6 +116,13 @@ def validate(repo: Path, folder: Path) -> list[str]:
         problems.append("submission.json has an unknown schema")
     if submission.get("machine_id") != folder.parent.name:
         problems.append("the machine ID differs from the folder name")
+    # A package without a scope comes from a full run of the five libraries.
+    scope = submission.get("scope", "all")
+    if not isinstance(scope, str) or scope not in SCOPES:
+        problems.append(f"submission.json has an unknown scope {scope!r}")
+        scope = "unknown"
+    if (folder_name["scope"] or "all") != scope:
+        problems.append("the folder name and the scope in submission.json differ")
     accepted = json.loads(
         (repo / "submissions" / "accepted_releases.json").read_text(encoding="utf-8")
     )
@@ -95,12 +133,22 @@ def validate(repo: Path, folder: Path) -> list[str]:
     current = _sha256(lock_path) == release
     lock = json.loads(lock_path.read_text(encoding="utf-8"))
     main_contract = lock["files"]["configs/benchmark/main.json"]
+    scheduled = lock["workspace"]["scheduled_tasks"]
+    # The release schedules one task for each library, case, group and repeat.
+    libraries = sum(
+        path.startswith("configs/adapters/") and path.endswith(".yaml")
+        for path in lock["files"]
+    )
+    if current and set(submission.get("pillars", {})) != set(scheduled):
+        problems.append(f"the package must hold the pillars {sorted(scheduled)}")
     host = json.loads((folder / "host_profile.json").read_text(encoding="utf-8"))
     if _keys(host) & FORBIDDEN_KEYS:
         problems.append("the host profile holds a private field")
     if host.get("expected_hardware") != submission.get("hardware"):
         problems.append("the host profile and the submission disagree on the hardware")
     logical = int(submission.get("hardware", {}).get("cpu_count_logical") or 1)
+    platform = str(submission.get("platform_key") or "").lower()
+    tick = WINDOWS_CPU_TICK_SEC if platform.startswith("windows") else 0.0
     for pillar, summary in submission.get("pillars", {}).items():
         rows = [
             json.loads(line)
@@ -109,6 +157,10 @@ def validate(repo: Path, folder: Path) -> list[str]:
         ]
         counts: dict[str, int] = {}
         foreign = 0
+        other_library = 0
+        other_run = 0
+        if len({row["task_id"] for row in rows}) != len(rows):
+            problems.append(f"{pillar}: a task ID occurs more than once")
         for row in rows:
             counts[row["status"]] = counts.get(row["status"], 0) + 1
             if row["status"] not in STATUSES:
@@ -120,6 +172,12 @@ def validate(repo: Path, folder: Path) -> list[str]:
                 and record.get("adapter")
                 and record.get("workload")
             )
+            other_library += scope != "all" and record.get("adapter") != scope
+            # A Pictologics-only run names its runs <pillar>_main_pictologics,
+            # so a full run's records cannot pass as a Pictologics-only run.
+            other_run += str(record.get("run_id") or "").endswith("_pictologics") != (
+                scope == "pictologics"
+            )
             if row["status"] != "measured":
                 continue
             wall = float(record.get("duration_median_sec") or 0)
@@ -128,7 +186,7 @@ def validate(repo: Path, folder: Path) -> list[str]:
                 problems.append(
                     f"{pillar}: measured task {row['task_id']} is incomplete"
                 )
-            elif wall <= 0 or cpu > wall * (logical + 1):
+            elif wall <= 0 or cpu > (wall + tick) * (logical + 1):
                 problems.append(
                     f"{pillar}: task {row['task_id']} has implausible times"
                 )
@@ -136,20 +194,32 @@ def validate(repo: Path, folder: Path) -> list[str]:
             problems.append(
                 f"{pillar}: the status counts disagree with submission.json"
             )
-        if current and len(rows) != lock["workspace"]["scheduled_tasks"][pillar]:
-            problems.append(f"{pillar}: {len(rows)} tasks; the release schedules more")
+        if current and pillar in scheduled:
+            expected = scheduled[pillar]
+            if scope != "all":
+                expected = scheduled[pillar] // libraries if libraries else -1
+            if len(rows) != expected:
+                problems.append(
+                    f"{pillar}: {len(rows)} tasks; the release schedules {expected}"
+                )
         if foreign:
             problems.append(f"{pillar}: {foreign} tasks are not main-run records")
+        if other_library:
+            problems.append(f"{pillar}: {other_library} tasks are not {scope} tasks")
+        if other_run:
+            problems.append(
+                f"{pillar}: the run IDs of {other_run} tasks do not fit the scope {scope}"
+            )
         if summary.get("run_status") not in {"completed", "completed_with_failures"}:
             problems.append(f"{pillar}: the run is not complete")
     if current:
         # One environment record for each library lock of this platform, and
         # each environment must hold exactly its locked packages.
-        platform = str(submission.get("platform_key") or "").lower()
         expected = {
             path
             for path in lock["files"]
             if path.startswith(f"reproducibility/environment-locks/{platform}/")
+            and (scope == "all" or path.endswith(f"/{scope}.txt"))
         }
         found = set()
         for path in sorted((folder / "environment").glob("*.json")):

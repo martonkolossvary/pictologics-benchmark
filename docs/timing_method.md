@@ -31,7 +31,9 @@ This document uses these terms:
 
 Wall time comes from `time.perf_counter_ns` and CPU time from
 `time.process_time_ns`. The CPU time counts all threads of the adapter
-process.
+process. Windows counts CPU time in whole clock ticks of up to 1/64 s, so on
+Windows a call shorter than a tick shows 0 s or a full tick for each busy
+thread.
 
 Before the clock, every adapter crops its inputs to the ROI bounding box plus
 one voxel on each side. For local intensity, the margin is the sphere radius
@@ -323,6 +325,28 @@ Add `--screen`, `--screen --one-library-thread` or `--quick` to select a run.
 the full sequence with one command. Their `--screens` option runs both screens
 before the main run. Their `--quick` option runs the quick run in place of the
 main run.
+
+## The Pictologics-only run
+
+`--pictologics-only` times Pictologics alone, to compare hardware. Its
+launcher ([`bench/reproduce/pictologics_only.py`](../bench/reproduce/pictologics_only.py))
+builds the controller commands with the release launcher and then changes
+only these options: `--adapters` (now `pictologics`), `--run-id` (with
+`_pictologics` at the end) and the two progress counters. Thus the release
+lock, the main contract, the cases, groups, repeats, time limit, memory
+budget, memory preflight, skip rules and folder layout are those of the main
+run. The run has its own default result folder, `pictologics-only-results`,
+and `run_kind.json` in each machine folder keeps the two kinds of run apart.
+
+| Run | Contract | Cases | Libraries | Scheduled records | Result folder |
+| --- | --- | ---: | ---: | ---: | --- |
+| Pictologics-only run | [`main.json`](../configs/benchmark/main.json) | 283 | 1 | 5,094 | `<machine-id>/<pillar>` in its own result folder |
+
+With one library, the task order has no other library before or after a
+Pictologics task, and no other library warms or loads the computer between
+its tasks. Thus compare Pictologics-only runs with each other first. Compare
+them with the Pictologics tasks of main runs with care, and never pool the
+two kinds of run.
 
 ## Stop and resume
 
