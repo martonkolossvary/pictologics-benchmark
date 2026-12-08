@@ -31,8 +31,8 @@ MINIMUM_VERSIONS = {
     "Darwin": ("macOS", {False: (13, 0), True: (12, 0)}),
     "Linux": ("glibc", {False: (2, 28), True: (2, 27)}),
 }
-# The longest file of a run, below the machine folder: a staged input copy of
-# pillar 3.  The launcher checks the same path against its Windows budget.
+# The longest file of a run, below its folder: a staged input copy of pillar 3.
+# The launcher checks the same path against its Windows budget.
 LONGEST_RESULT_FILE = Path(
     "pillar3_ibsi2_phase3", "inputs", "ff", "f" * 64, "STS_051_pet_ivh_fbn1000.nii.gz"
 )
@@ -292,26 +292,45 @@ def _font_problems(system: str) -> list[str]:
     return []
 
 
-def longest_result_path(result_root: Path, machine_id: str) -> int:
-    """The length of the longest result path, as the launcher estimates it."""
+def longest_result_path(run_folder: Path) -> int:
+    """The length of the longest result path in the folder of a run.
 
-    return len(
-        str(result_root.expanduser().resolve() / machine_id / LONGEST_RESULT_FILE)
-    )
+    For the machine folder, this is the launcher's own estimate.
+    """
+
+    return len(str(run_folder.expanduser().resolve() / LONGEST_RESULT_FILE))
+
+
+def run_folders(context: Context) -> list[Path]:
+    """The folders that the launcher fills in this run.
+
+    The launcher estimates the paths of the machine folder only, but a quick
+    run writes to quick/ below it, and the screens to screen/ and
+    screen_one_library_thread/.
+    """
+
+    folders = [context.run_root]
+    if context.screens:
+        folders += [
+            context.machine_root / "screen",
+            context.machine_root / "screen_one_library_thread",
+        ]
+    return folders
 
 
 def _path_problems(context: Context, system: str) -> list[str]:
     """On Windows, the longest result path must fit the launcher's budget.
 
-    The launcher checks it only when the timing run starts, an hour into the
-    run; this check finds a long result folder or machine ID at the start.
+    The launcher checks it only when it starts, an hour into the run, and only
+    in the machine folder; this check finds a long result folder or machine
+    ID at the start, in every folder of the run.
     """
 
     from scripts.launch_benchmark import WINDOWS_PATH_BUDGET
 
     if system != "Windows":
         return []
-    length = longest_result_path(context.result_root, context.machine_id)
+    length = max(longest_result_path(folder) for folder in run_folders(context))
     if length <= WINDOWS_PATH_BUDGET:
         return []
     return [

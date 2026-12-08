@@ -7,6 +7,7 @@ import os
 import platform
 import re
 import secrets
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +18,10 @@ from bench.host_state import can_prevent_sleep
 from bench.run import _auto_cpu_model
 
 REQUIRED_RUNTIME_STATE = {"power_source": "AC Power", "low_power_mode": 0}
+# macOS names the setting lowpowermode (older versions) or powermode.
+LOW_POWER_SETTING = re.compile(
+    r"^\s*(?:lowpowermode|powermode)\s+\d+\s*$", flags=re.MULTILINE
+)
 BENCHMARK_SETTINGS = {
     "background_load": "operator_quiescent",
     "operating_system_updates": "deferred_for_complete_machine_run",
@@ -52,6 +57,47 @@ def hardware() -> dict[str, Any]:
     }
 
 
+def mac_has_low_power_setting() -> bool | None:
+    """Whether ``pmset -g custom`` lists a low-power setting; None if it fails.
+
+    Some Macs list none, for example the macOS virtual machines of GitHub.
+    """
+
+    try:
+        custom = subprocess.run(
+            ["/usr/bin/pmset", "-g", "custom"],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=5,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if custom.returncode != 0:
+        return None
+    return LOW_POWER_SETTING.search(custom.stdout or "") is not None
+
+
+def required_runtime_state() -> dict[str, Any]:
+    """The power state that each task on this computer requires.
+
+    A Mac without a low-power setting cannot turn it on, as a Linux computer
+    without power profiles cannot.  Its profile thus requires no value, and
+    the launcher and the controller skip that check (``runtime_state_errors``
+    in ``bench/host_state.py``).  A failed ``pmset`` keeps the check.
+    """
+
+    required: dict[str, Any] = {
+        **REQUIRED_RUNTIME_STATE,
+        # A Linux server without logind cannot block sleep, and does not
+        # sleep either.
+        "sleep_assertion_during_calculation": can_prevent_sleep(),
+    }
+    if platform.system() == "Darwin" and mac_has_low_power_setting() is False:
+        required["low_power_mode"] = None
+    return required
+
+
 def write_host_profile(path: Path, machine_id: str) -> Path:
     """Write the profile once; later runs keep it, so the hardware stays bound."""
 
@@ -65,6 +111,15 @@ def write_host_profile(path: Path, machine_id: str) -> Path:
     measured = hardware()
     memory_gib = round(measured["memory_total_bytes"] / 1024**3)
     model = cpu_model()
+    required = required_runtime_state()
+    notes = [
+        "Measured by reproduce on the first run of this machine.",
+        "The profile holds no serial number, hardware UUID, hostname or account name.",
+    ]
+    if required["low_power_mode"] is None:
+        notes.append(
+            "pmset lists no low-power setting on this Mac, so the runs do not check it."
+        )
     atomic_write_json(
         path,
         {
@@ -77,18 +132,9 @@ def write_host_profile(path: Path, machine_id: str) -> Path:
             ),
             "cpu_model": model,
             "expected_hardware": measured,
-            "required_runtime_state": {
-                **REQUIRED_RUNTIME_STATE,
-                # A Linux server without logind cannot block sleep, and does
-                # not sleep either.
-                "sleep_assertion_during_calculation": can_prevent_sleep(),
-            },
+            "required_runtime_state": required,
             "benchmark_settings": BENCHMARK_SETTINGS,
-            "notes": [
-                "Measured by reproduce on the first run of this machine.",
-                "The profile holds no serial number, hardware UUID, hostname "
-                "or account name.",
-            ],
+            "notes": notes,
         },
     )
     return path

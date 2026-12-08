@@ -15,6 +15,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 from bench import run
+from bench.host_state import runtime_state_errors
 from bench.reproduce import __main__ as reproduce
 from bench.reproduce import host_profile, pictologics_only, stages
 from scripts import launch_benchmark
@@ -46,6 +47,75 @@ class HostProfileTests(unittest.TestCase):
         suggested = host_profile.suggested_machine_id()
         self.assertRegex(suggested, r"^[a-z0-9][a-z0-9-]{0,63}$")
         self.assertNotIn(socket.gethostname().lower(), suggested)
+
+    def test_pmset_tells_whether_a_mac_has_a_low_power_setting(self) -> None:
+        for stdout, expected in (
+            ("AC Power:\n Sleep On Power Button 1\n lowpowermode 0\n", True),
+            ("Battery Power:\n powermode 1\nAC Power:\n powermode 0\n", True),
+            # As on the macOS virtual machines of GitHub.
+            ("AC Power:\n Sleep On Power Button 1\n sleep 0\n", False),
+        ):
+            with mock.patch.object(
+                host_profile.subprocess,
+                "run",
+                return_value=SimpleNamespace(returncode=0, stdout=stdout),
+            ):
+                self.assertIs(host_profile.mac_has_low_power_setting(), expected)
+        for failure in (
+            {"return_value": SimpleNamespace(returncode=1, stdout="")},
+            {"side_effect": OSError("no pmset")},
+        ):
+            with mock.patch.object(host_profile.subprocess, "run", **failure):
+                self.assertIsNone(host_profile.mac_has_low_power_setting())
+
+    def test_a_mac_without_a_low_power_setting_is_not_asked_for_one(self) -> None:
+        # It cannot turn the setting on, as Linux without power profiles.
+        for system, has_setting, required in (
+            ("Darwin", False, None),
+            ("Darwin", True, 0),
+            ("Darwin", None, 0),  # pmset failed: the check stays.
+            ("Linux", False, 0),
+        ):
+            with (
+                mock.patch.object(host_profile.platform, "system", return_value=system),
+                mock.patch.object(
+                    host_profile, "mac_has_low_power_setting", return_value=has_setting
+                ),
+                mock.patch.object(host_profile, "can_prevent_sleep", return_value=True),
+            ):
+                state = host_profile.required_runtime_state()
+            self.assertEqual(state["low_power_mode"], required, (system, has_setting))
+            self.assertEqual(state["power_source"], "AC Power")
+            self.assertIs(state["sleep_assertion_during_calculation"], True)
+
+    def test_the_runs_skip_only_the_check_that_the_profile_leaves_out(self) -> None:
+        # The launcher and the controller compare the power state with the
+        # profile through runtime_state_errors.
+        with (
+            tempfile.TemporaryDirectory() as temporary,
+            mock.patch.object(host_profile.platform, "system", return_value="Darwin"),
+            mock.patch.object(
+                host_profile, "mac_has_low_power_setting", return_value=False
+            ),
+            mock.patch.object(host_profile, "cpu_model", return_value="Apple M1"),
+        ):
+            path = Path(temporary) / "host_profile.json"
+            host_profile.write_host_profile(path, "macos-apple-m1-ab12")
+            payload = _load_host_profile(path)["payload"]
+        required = payload["required_runtime_state"]
+        self.assertIsNone(required["low_power_mode"])
+        self.assertIn("pmset lists no low-power setting", " ".join(payload["notes"]))
+        observed = {
+            "power_source": "AC Power",
+            "low_power_mode": None,
+            "sleep_assertion": True,
+        }
+        self.assertEqual(
+            runtime_state_errors(required, observed, require_sleep_assertion=True), []
+        )
+        battery = {**observed, "power_source": "Battery Power"}
+        (error,) = runtime_state_errors(required, battery, require_sleep_assertion=True)
+        self.assertIn("power source must be 'AC Power'", error)
 
 
 class SettingsAndMarkerTests(unittest.TestCase):
@@ -543,9 +613,26 @@ class PictologicsOnlyStageTests(unittest.TestCase):
             allow_synced_results=True,
         )
         self.assertEqual(
-            stages.longest_result_path(self.root / "results", "machine-id"),
+            stages.longest_result_path(self.root / "results" / "machine-id"),
             preflight["estimated_max_path_chars"],
         )
+
+    def test_quick_runs_and_screens_are_measured_in_their_own_folders(
+        self,
+    ) -> None:
+        # The launcher puts a quick run in quick/ and the screens in screen/
+        # and screen_one_library_thread/; its own estimate leaves them out.
+        main = stages.longest_result_path(self.full.machine_root)
+        with mock.patch("scripts.launch_benchmark.WINDOWS_PATH_BUDGET", main):
+            self.assertEqual(stages._path_problems(self.full, "Windows"), [])
+            for deeper, folder in (
+                (replace(self.full, quick=True), "quick"),
+                (replace(self.full, screens=True), "screen_one_library_thread"),
+            ):
+                (problem,) = stages._path_problems(deeper, "Windows")
+                length = main + len(folder) + 1
+                self.assertIn(f"would have {length} characters", problem)
+            self.assertEqual(stages._path_problems(deeper, "Linux"), [])
 
     def test_only_the_pictologics_environment_is_built(self) -> None:
         profiles = {"pictologics": "picto-profile", "mirp": "mirp-profile"}

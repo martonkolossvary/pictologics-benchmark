@@ -67,7 +67,7 @@ Memory: 16 GiB or more. With less memory, more large tasks stop at the memory li
 
 Use local folders. The runner stops when the repository or the result folder is in a cloud-sync folder. The check finds OneDrive, Dropbox, Google Drive, iCloud Drive and `Library/CloudStorage` folders by their path. It also finds the folders that the `OneDrive`, `Dropbox` and `GoogleDrive` environment variables name (`_known_sync_root` in [`scripts/launch_benchmark.py`](../scripts/launch_benchmark.py)).
 
-On Windows, the result paths must be at most 240 characters long, because some native libraries do not support long paths. The longest result file is `<result folder>\<machine ID>\pillar3_ibsi2_phase3\inputs\ff\<64 characters>\STS_051_pet_ivh_fbn1000.nii.gz`: 127 characters after `<result folder>\<machine ID>`. The first stage stops when this path would be longer than 240 characters, and the launcher checks it again before the timing run. To shorten it, delete `.reproduce\settings.json` in the repository folder, run the command again, and choose a shorter result folder or machine ID.
+On Windows, the result paths must be at most 240 characters long, because some native libraries do not support long paths. The longest result file is `<result folder>\<machine ID>\pillar3_ibsi2_phase3\inputs\ff\<64 characters>\STS_051_pet_ivh_fbn1000.nii.gz`: 127 characters after `<result folder>\<machine ID>`. A quick run writes to `quick\` below the machine folder (6 more characters), and the screens write to `screen\` and `screen_one_library_thread\` (up to 26 more). The first stage stops when the longest path in any folder of the run would be longer than 240 characters. The launcher checks the path of the machine folder again when it starts. To shorten it, delete `.reproduce\settings.json` in the repository folder, run the command again, and choose a shorter result folder or machine ID.
 
 The runner asks for the result folder on the first run. The default is `~/pictologics-benchmark-results` on macOS and Linux, and `%USERPROFILE%\AppData\Local\pictologics-benchmark-results` on Windows. It is not the repository folder, so a clone in the home folder keeps its results apart. For a Pictologics-only run, the default is `pictologics-only-results` in the same place. That name is shorter, because the result paths of both kinds of run must fit the Windows limit of 240 characters.
 
@@ -138,6 +138,8 @@ On the first run, the runner measures this computer and writes `host_profile.jso
 | Controller sleep guard | `caffeinate -dimsu -w <pid>` | `systemd-inhibit --what=sleep:idle:handle-lid-switch --mode=block` | `SetThreadExecutionState` |
 
 On Linux, the profile requires the sleep assertion only when a test lock with `systemd-inhibit` works. A Linux server without logind cannot block sleep, and it does not sleep.
+
+On a Mac whose `pmset -g custom` lists no low-power setting (`lowpowermode` or `powermode`), low-power mode cannot be on, as on a Linux computer without `powerprofilesctl`. The profile of such a Mac requires no low-power value, and the launcher and the controller skip that one check. A note in the profile says so. The macOS virtual machines of the GitHub runners are such Macs. When `pmset` fails, the profile keeps the check.
 
 The checks occur in this sequence:
 
