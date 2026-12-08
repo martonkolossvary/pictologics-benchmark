@@ -344,9 +344,19 @@ def _row_grids_and_protocol(subfig, root: Path, inventory: Mapping[str, Any]) ->
             markersize=3.5,
             label=label,
         )
-    ax.legend(loc="lower right", handlelength=2.4)
+    # The lines rise to the upper right.  The axis reaches below the lowest
+    # line so the key fits under the lines, clear of the data.
+    ax.legend(
+        loc="lower right",
+        handlelength=2.4,
+        handletextpad=0.5,
+        labelspacing=0.3,
+        borderpad=0.2,
+        borderaxespad=0.3,
+    )
     ax.set_xscale("log", base=2)
     ax.set_yscale("log")
+    ax.set_ylim(bottom=min(row[2] for row in m1) / 150)
     ax.set_xticks([32, 64, 128, 256, 512], ["32", "64", "128", "256", "512"])
     ax.minorticks_off()
     ax.set_xlabel("Grid edge (voxels)")
@@ -411,7 +421,8 @@ def _row_grids_and_protocol(subfig, root: Path, inventory: Mapping[str, Any]) ->
         "outside the timer",
         ha="center",
         va="center",
-        bbox={"facecolor": style.WHITE, "edgecolor": "none", "pad": 0.8},
+        # A plain box, wide enough that no hatch line touches a letter.
+        bbox={"facecolor": style.WHITE, "edgecolor": "none", "pad": 2.0},
     )
     timed_x = 1 + 5 * (width + gap)
     ax.add_patch(
@@ -455,7 +466,10 @@ def _row_inventory(subfig, inventory: Mapping[str, Any]) -> None:
         "not supported by PyRadiomics). Accuracy: the IBSI 1 digital phantom and IBSI 2 Phase 1 and "
         "Phase 2,\nrun through the same group calls that the benchmark times."
     )
-    ax.text(0.0, 0.5, text, ha="left", va="center", transform=ax.transAxes)
+    note = ax.text(0.0, 0.5, text, ha="left", va="center", transform=ax.transAxes)
+    # As in panel g: in the layout, the three lines would leave the empty axes
+    # no height, and constrained layout would then skip the whole figure.
+    note.set_in_layout(False)
     _letter(subfig, "h", "Inventory")
 
 

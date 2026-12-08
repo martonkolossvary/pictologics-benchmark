@@ -5,6 +5,7 @@ import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 
@@ -203,7 +204,7 @@ class PerformanceFigureTests(unittest.TestCase):
         from bench.figures import style
 
         # On Windows a call below 10 ms can show a CPU/wall ratio of 50 on two
-        # cores; the labels at one and two cores must stay apart.
+        # cores; only the longer calls set the axis.
         summary = performance.pd.DataFrame(
             {"group": group, "adapter": adapter, "R": r, "median": median}
             | {"cpu_ratio": 50.0 if median < 0.01 else 1.5}
@@ -211,10 +212,119 @@ class PerformanceFigureTests(unittest.TestCase):
             for adapter in ("pictologics", "mirp")
             for r, median in ((1e3, 0.0004), (1e5, 0.2), (1e6, 2.0))
         )
-        record = performance.parallel_work(
-            summary, self.root / "parallel", logical_cpus=2
-        )
+        with mock.patch.object(style, "save", wraps=style.save) as save:
+            record = performance.parallel_work(
+                summary, self.root / "parallel", logical_cpus=2
+            )
         self.assertEqual(record["figure_id"], "figureS5_parallel_work")
+        fig = save.call_args.args[0]
+        panels = fig.axes[: len(style.GROUPS)]
+        self.assertLess(max(ax.get_ylim()[1] for ax in panels), 5.0)
+        # Many calls sit on the lines at one core and at the core count, so
+        # the key names the lines and no panel has a line label.
+        self.assertEqual([text.get_text() for ax in panels for text in ax.texts], [])
+        (key_text,) = fig.axes[len(style.GROUPS)].texts
+        self.assertIn("one core (at 1)", key_text.get_text())
+        self.assertIn("all 2 logical cores (at 2)", key_text.get_text())
+        self.assertIn("the line at 2 marks all 2 logical cores", record["caption"])
+
+    def test_the_key_explains_the_timeout_marks_that_each_figure_draws(self) -> None:
+        from bench.figures import style
+
+        summary = performance.cells(performance.load_records([self.run_dir]))
+        keys, alt = {}, {}
+        for name, draw in (
+            ("runtime", performance.runtime_scaling),
+            ("memory", performance.memory_scaling),
+        ):
+            with mock.patch.object(style, "save", wraps=style.save) as save:
+                alt[name] = draw(summary, self.root / name)["alt_text"]
+            fig = save.call_args.args[0]
+            keys[name] = " ".join(
+                text.get_text() for ax in fig.axes for text in ax.texts
+            )
+        # Runtime: a timeout is an open marker with an arrow at its bound.
+        self.assertIn("open marker with arrow: timeout", keys["runtime"])
+        self.assertNotIn("T  timed out", keys["runtime"])
+        # Memory: a timeout has no value, so the strip and the key give T.
+        self.assertIn("T  timed out", keys["memory"])
+        self.assertNotIn("open marker with arrow", keys["memory"])
+        self.assertTrue(alt["runtime"].startswith("One log-log line chart, one for"))
+        self.assertIn("for two packages", alt["runtime"])
+        self.assertIn("Calls of MIRP time out at some grid sizes.", alt["runtime"])
+
+    def test_a_timeout_followed_by_skips_still_gets_its_key_line(self) -> None:
+        from bench.figures import style
+
+        # After the first repeat times out, the branch skips the other two:
+        # the cell's letter is S, but the figure draws the timeout.
+        records = [
+            _record(adapter, size, repeat, duration=0.01 * size)
+            for adapter in ("pictologics", "mirp")
+            for size in (32, 64)
+            for repeat in (1, 2, 3)
+        ]
+        records += [_record("pictologics", 128, repeat) for repeat in (1, 2, 3)]
+        records += [
+            _record("mirp", 128, 1, status="timed_out_censored"),
+            _record("mirp", 128, 2, status="skipped_policy"),
+            _record("mirp", 128, 3, status="skipped_policy"),
+        ]
+        summary = performance.cells(
+            performance.prepare_records(performance.pd.DataFrame(records))
+        )
+        with mock.patch.object(style, "save", wraps=style.save) as save:
+            record = performance.runtime_scaling(summary, self.root / "skips")
+        fig = save.call_args.args[0]
+        key = " ".join(text.get_text() for ax in fig.axes for text in ax.texts)
+        self.assertIn("open marker with arrow: timeout", key)
+        self.assertIn("S  skipped, earlier stop", key)
+        self.assertIn("Calls of MIRP time out at some grid sizes.", record["alt_text"])
+
+    def test_the_key_explains_u_only_where_a_strip_draws_the_letter(self) -> None:
+        from bench.figures import style
+
+        def key_of(name: str, records: list[dict]) -> str:
+            summary = performance.cells(
+                performance.prepare_records(performance.pd.DataFrame(records))
+            )
+            with mock.patch.object(style, "save", wraps=style.save) as save:
+                performance.runtime_scaling(summary, self.root / name)
+            fig = save.call_args.args[0]
+            return " ".join(text.get_text() for ax in fig.axes for text in ax.texts)
+
+        measured = [
+            _record(adapter, size, repeat, duration=0.01 * size)
+            for adapter in ("pictologics", "pyradiomics")
+            for size in (32, 64, 128)
+            for repeat in (1, 2, 3)
+        ]
+
+        def unsupported(record: dict) -> dict:
+            return _record(
+                record["adapter"],
+                record["size"],
+                record["repeat"],
+                status="unsupported",
+            )
+
+        # No size of the group is implemented: the strip says so in words,
+        # and the key needs no letter for it.
+        none = [
+            unsupported(record) if record["adapter"] == "pyradiomics" else record
+            for record in measured
+        ]
+        key = key_of("none", none)
+        self.assertIn("not implemented", key)
+        self.assertNotIn("U  not implemented", key)
+        # One size is not implemented: the strip draws U, and the key explains it.
+        some = [
+            unsupported(record)
+            if record["adapter"] == "pyradiomics" and record["size"] == 128
+            else record
+            for record in measured
+        ]
+        self.assertIn("U  not implemented", key_of("some", some))
 
     def test_every_figure_passes_the_layout_checks(self) -> None:
         records = performance.build_performance_figures(
@@ -224,6 +334,11 @@ class PerformanceFigureTests(unittest.TestCase):
         self.assertIn("figure4_runtime_scaling", names)
         self.assertIn("figure5_runtime_ratio", names)
         self.assertIn("figureS7_outcome_map", names)
+        alt = {record["figure_id"]: record["alt_text"] for record in records}
+        # The MIRP timeout makes a lower bound above 1.
+        self.assertIn("1 of the 1 markers lie above 1", alt["figure5_runtime_ratio"])
+        # Two packages at three sizes; the MIRP tile at 128 timed out.
+        self.assertIn("5 of the 6 tiles are solid black", alt["figureS7_outcome_map"])
         for table in (
             "tableS5_loglog_slopes.csv",
             "data_task_records.csv",
@@ -284,6 +399,124 @@ class PerformanceFigureTests(unittest.TestCase):
         frame = performance.prepare_records(performance.pd.DataFrame(records))
         record = performance.mask_effect(performance.cells(frame), self.root / "masks")
         self.assertEqual(record["figure_id"], "figureS3_mask_effect")
+
+    def _outcome_map_texts(self, records: list[dict]) -> tuple[dict, set, list, list]:
+        """Draw Figure S7; return its record, tile labels, panel titles and,
+        for each panel, the lengths of the measured-share bars."""
+
+        from matplotlib.colors import to_hex
+
+        from bench.figures import style
+
+        frame = performance.prepare_records(performance.pd.DataFrame(records))
+        with mock.patch.object(style, "save", wraps=style.save) as save:
+            record = performance.outcome_map(frame, self.root / "outcomes")
+        fig = save.call_args.args[0]
+        labels = {text.get_text() for ax in fig.axes for text in ax.texts}
+        bars = [
+            sorted(
+                round(patch.get_width(), 3)
+                for patch in ax.patches
+                if patch.get_height() == 0.1
+                and to_hex(patch.get_facecolor()) == "#252525"
+            )
+            for ax in fig.axes
+        ]
+        return record, labels, [ax.get_title(loc="left") for ax in fig.axes], bars
+
+    def test_partly_measured_tiles_show_their_share_as_a_bar(self) -> None:
+        from bench.figures import style
+
+        # The release: ten sizes, 36 tasks per Pillar 1 tile (four masks, three
+        # noise levels, three repeats) and 3 per Pillar 2 tile. A tile is then
+        # about 6 mm wide, too narrow for text such as "M 35": the letter and a
+        # bar for the measured share must pass the layout checks.
+        sizes = (32, 48, 64, 96, 128, 192, 256, 320, 384, 512)
+        stop = "memory_exceeded_censored"
+        records = []
+        for adapter in ("pictologics", "pyradiomics"):
+            for group, _ in style.GROUPS:
+                for size in sizes:
+                    partly = adapter == "pyradiomics" and group == "group_texture"
+                    partly = partly and size >= 320
+                    for index in range(36):
+                        noise = ("low_noise", "reference_noise", "high_noise")[
+                            index // 12
+                        ]
+                        mask = f"M{index // 3 % 4 + 1}"
+                        record = _record(
+                            adapter,
+                            size,
+                            index % 3 + 1,
+                            status=stop if partly and index == 0 else "measured",
+                        )
+                        record.update(
+                            workload=f"family:{group}",
+                            dataset="pictologics_pillar1",
+                            subject_id=noise,
+                            mask_id=mask,
+                            case_id=f"p1_{noise}_{mask.lower()}_n{size:03d}",
+                        )
+                        records.append(record)
+                    for repeat in (1, 2, 3):
+                        status = stop if partly and repeat == 1 else "measured"
+                        record = _record(adapter, size, repeat, status=status)
+                        records.append(record | {"workload": f"family:{group}"})
+        record, labels, titles, bars = self._outcome_map_texts(records)
+        self.assertEqual(record["figure_id"], "figureS7_outcome_map")
+        self.assertEqual(labels, {"M"})
+        self.assertEqual(bars, [[0.875] * 3, [0.6] * 3])
+        self.assertEqual(
+            titles,
+            ["Pillar 1 (pooled, 36 tasks per tile)", "Pillar 2 (3 tasks per tile)"],
+        )
+        self.assertIn(
+            "A black bar along the bottom of a lettered tile gives the share",
+            record["caption"],
+        )
+        self.assertIn("and six tiles also show a bar", record["alt_text"])
+
+    def test_one_partly_measured_tile_is_named_in_the_alt_text(self) -> None:
+        records = [
+            _record("mirp", size, repeat) for size in (32, 64) for repeat in (1, 2, 3)
+        ]
+        records += [
+            _record("mirp", 128, 1),
+            _record("mirp", 128, 2, status="timed_out_censored"),
+        ]
+        record, labels, titles, bars = self._outcome_map_texts(records)
+        self.assertEqual(labels, {"T"})
+        self.assertEqual(bars, [[0.45]])
+        self.assertIn("and one tile also shows a bar", record["alt_text"])
+
+    def test_tiles_of_unequal_size_show_their_share_without_a_title_count(
+        self,
+    ) -> None:
+        # Pillar 1 holds six tasks in every tile; Pillar 2 holds two or three,
+        # so its title gives no tasks per tile.
+        records = [
+            record
+            for repeat in (1, 2, 3)
+            for record in _pillar1_records("mirp", "group_texture", repeat, (32, 64))
+        ]
+        records[-1].update(
+            task_status="timed_out_censored",
+            duration_sec=None,
+            cpu_time_sec=None,
+            censor_lower_bound_sec=130.0,
+        )
+        records += [
+            _record("mirp", size, repeat) for size in (32, 64) for repeat in (1, 2, 3)
+        ]
+        records += [
+            _record("mirp", 128, 1),
+            _record("mirp", 128, 2, status="timed_out_censored"),
+        ]
+        record, labels, titles, bars = self._outcome_map_texts(records)
+        self.assertEqual(labels, {"T"})
+        self.assertEqual(bars, [[0.75], [0.45]])
+        self.assertEqual(titles, ["Pillar 1 (pooled, 6 tasks per tile)", "Pillar 2"])
+        self.assertIn("data_cells.csv gives the counts", record["caption"])
 
 
 class CommunityFigureTests(unittest.TestCase):

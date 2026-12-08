@@ -19,6 +19,7 @@ matplotlib.use("Agg", force=True)
 
 import matplotlib.pyplot as plt  # noqa: E402
 from matplotlib import font_manager  # noqa: E402
+from matplotlib.text import Text  # noqa: E402
 
 MM = 1.0 / 25.4
 DOUBLE_COLUMN_MM = 183.0
@@ -105,6 +106,57 @@ def adapter_label(key: str, version: str | None = None) -> str:
     return f"{label} {version}" if version else label
 
 
+NUMBER_WORDS = (
+    "no",
+    "one",
+    "two",
+    "three",
+    "four",
+    "five",
+    "six",
+    "seven",
+    "eight",
+    "nine",
+    "ten",
+)
+
+
+def spelled(count: int) -> str:
+    """A count for captions and alt text: words up to ten, digits above."""
+
+    return NUMBER_WORDS[count] if 0 <= count < len(NUMBER_WORDS) else f"{count:,}"
+
+
+def counted(count: int, noun: str, plural: str | None = None) -> str:
+    """A count and its noun: "one package", "five packages"."""
+
+    return f"{spelled(count)} {noun if count == 1 else plural or noun + 's'}"
+
+
+def listed(items: Sequence[str]) -> str:
+    """Join names for running text: "A", "A and B", "A, B and C"."""
+
+    items = list(items)
+    return (
+        ", ".join(items[:-1]) + " and " + items[-1]
+        if len(items) > 1
+        else "".join(items)
+    )
+
+
+def share(count: int, total: int) -> str:
+    """A part of a whole for running text: "none of the 83", "all 174", "3 of the 174".
+
+    A count next to a larger count of the same kind stays in digits.
+    """
+
+    if count == 0 and total > 0:
+        return f"none of the {total:,}"
+    if count == total and total > 1:
+        return f"all {total:,}"
+    return f"{count:,} of the {total:,}"
+
+
 def contrast_ratio(first: str, second: str) -> float:
     """WCAG 2 contrast ratio of two hex colours."""
 
@@ -185,14 +237,19 @@ def figure(
             plt.close(fig)
 
 
-def panel_label(ax: plt.Axes, letter: str, *, x: float = -0.02, y: float = 1.0) -> None:
-    """Draw a bold lowercase panel letter just outside the top-left corner."""
+def panel_label(ax: plt.Axes, letter: str, title: Text) -> None:
+    """Draw a bold lowercase panel letter on the line of a left-aligned title.
 
-    ax.text(
-        x,
-        y,
+    The letter stands 8 pt to the left of the title, wherever the layout puts
+    the title, so that a taller or shorter panel never moves it away.
+    """
+
+    ax.annotate(
         letter,
-        transform=ax.transAxes,
+        (0, 0),
+        xycoords=title,
+        xytext=(-8, 0),
+        textcoords="offset points",
         ha="right",
         va="bottom",
         fontweight="bold",
@@ -208,15 +265,20 @@ def reference_line(
     y: float | None = None,
     label: str | None = None,
 ) -> None:
-    """Draw a labelled reference line that never looks like a series."""
+    """Draw a labelled reference line that never looks like a series.
+
+    The label starts at the top of a vertical line or below the right end of a
+    horizontal one.  ``save`` moves it along its line when data or other text
+    cover that place (``checks.place_reference_labels``).
+    """
 
     if x is not None:
-        ax.axvline(x, color=REFERENCE_LINE, linewidth=0.8, zorder=1)
+        vertical = ax.axvline(x, color=REFERENCE_LINE, linewidth=0.8, zorder=1)
     if y is not None:
-        ax.axhline(y, color=REFERENCE_LINE, linewidth=0.8, zorder=1)
+        horizontal = ax.axhline(y, color=REFERENCE_LINE, linewidth=0.8, zorder=1)
     if label:
         if x is not None:
-            ax.annotate(
+            text = ax.annotate(
                 label,
                 (x, 1.0),
                 xycoords=("data", "axes fraction"),
@@ -226,9 +288,10 @@ def reference_line(
                 va="top",
                 color=INK_SECONDARY,
             )
+            text.reference_line = vertical
         else:
             # Below the line at the right, clear of labels above the axes.
-            ax.annotate(
+            text = ax.annotate(
                 label,
                 (1.0, y),
                 xycoords=("axes fraction", "data"),
@@ -238,6 +301,7 @@ def reference_line(
                 va="top",
                 color=INK_SECONDARY,
             )
+            text.reference_line = horizontal
 
 
 def save(
@@ -250,8 +314,9 @@ def save(
 ) -> dict[str, Any]:
     """Write PDF, SVG and 600 dpi PNG plus a sidecar with caption and alt text."""
 
-    from bench.figures.checks import check_figure
+    from bench.figures.checks import check_figure, place_reference_labels
 
+    place_reference_labels(fig)
     problems = check_figure(fig)
     if problems:
         raise ValueError(f"{stem.name} fails the figure checks: " + "; ".join(problems))

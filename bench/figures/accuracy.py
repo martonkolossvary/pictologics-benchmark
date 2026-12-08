@@ -14,6 +14,7 @@ from typing import Any, Mapping, Sequence
 import numpy as np
 import pandas as pd
 from matplotlib.patches import Patch, Rectangle
+from matplotlib.text import Text
 
 from bench.figures import style
 
@@ -48,6 +49,13 @@ FILTER_NAMES = {
     "wavelet": "wavelet",
     "simoncelli": "Simoncelli",
 }
+# A bar fills this share of its row: enough for a count inside it to keep
+# 0.5 pt clear of the outline in the 130 mm Figure 2.
+BAR_HEIGHT = 0.8
+# A matrix cell fills this share of its row; the rest is the gap to the next.
+CELL_HEIGHT = 0.88
+# Distance between the lines of text in a matrix cell, in points.
+CELL_LINE_PT = 9.0
 
 
 @dataclass(frozen=True)
@@ -218,8 +226,11 @@ def _versions(outcomes: Sequence[Outcomes]) -> dict[str, str]:
     return {row.adapter: row.version for row in outcomes}
 
 
-def draw_outcome_bars(ax, outcomes: Sequence[Outcomes], *, title: str) -> None:
-    """Horizontal stacked bars of fixed-denominator outcomes, one per adapter."""
+def draw_outcome_bars(ax, outcomes: Sequence[Outcomes], *, title: str) -> Text:
+    """Horizontal stacked bars of fixed-denominator outcomes, one per adapter.
+
+    Return the title, for the panel letter.
+    """
 
     total = outcomes[0].total
     if any(row.total != total for row in outcomes):
@@ -237,30 +248,24 @@ def draw_outcome_bars(ax, outcomes: Sequence[Outcomes], *, title: str) -> None:
                 y,
                 count,
                 left=left,
-                height=0.62,
+                height=BAR_HEIGHT,
                 color=outcome.fill,
                 edgecolor=style.INK,
                 linewidth=style.OUTLINE_PT,
                 hatch=outcome.hatch or None,
             )
-            if count / total >= 0.12:
+            if key != "passed":
+                # Other counts go to the bar end, so that no text sits on a hatch.
+                notes.append(f"{count} {outcome.code}")
+            elif count / total >= 0.12:
                 ax.text(
                     left + count / 2,
                     y,
-                    f"{count} {outcome.code}".strip(),
+                    str(count),
                     ha="center",
                     va="center",
                     color=outcome.text_color,
-                    bbox=None
-                    if outcome.key == "passed"
-                    else {
-                        "facecolor": outcome.fill if not outcome.hatch else style.WHITE,
-                        "edgecolor": "none",
-                        "pad": 0.6,
-                    },
                 )
-            elif key != "passed":
-                notes.append(f"{count} {outcome.code}")
             left += count
         ax.text(
             total * 1.01,
@@ -278,7 +283,7 @@ def draw_outcome_bars(ax, outcomes: Sequence[Outcomes], *, title: str) -> None:
     ax.set_xticks(np.linspace(0, total, 5), ["0", "25", "50", "75", "100"])
     ax.tick_params(axis="y", length=0)
     ax.spines["left"].set_visible(False)
-    ax.set_title(title, loc="left")
+    return ax.set_title(title, loc="left")
 
 
 def outcome_legend(
@@ -312,6 +317,33 @@ def _matrix_fill(cell: Cell) -> tuple[str, str, str]:
     return style.WHITE, "", style.INK
 
 
+def _cell_lines(cell: Cell) -> list[str]:
+    """The passed count, then one line for each part that did not pass."""
+
+    if cell.evaluated == 0:
+        return ["NS"]
+    missing = cell.denominator - cell.evaluated
+    return (
+        [str(cell.passed)]
+        + [f"{cell.failed} F"] * bool(cell.failed)
+        + [f"{missing} NS"] * bool(missing)
+    )
+
+
+def _matrix_extra_mm(
+    cells: Mapping[tuple[str, str], Cell], versions: Mapping[str, str]
+) -> float:
+    """Height to add to a matrix panel whose cells need more than two lines.
+
+    The panel sizes hold a count and one note.  Each further line adds one
+    line of space, in points, to every row.
+    """
+
+    lines = max((len(_cell_lines(cell)) for cell in cells.values()), default=1)
+    rows = sum(adapter in versions for adapter in style.ADAPTER_ORDER)
+    return rows * max(lines - 2, 0) * CELL_LINE_PT / CELL_HEIGHT / 72 * 25.4
+
+
 def draw_matrix(
     ax,
     cells: Mapping[tuple[str, str], Cell],
@@ -319,8 +351,11 @@ def draw_matrix(
     versions: Mapping[str, str],
     *,
     title: str,
-) -> None:
-    """Adapter-by-family matrix with the pass count in each cell."""
+) -> Text:
+    """Adapter-by-family matrix with the pass count in each cell.
+
+    Return the title, for the panel letter.
+    """
 
     adapters = [key for key in style.ADAPTER_ORDER if key in versions]
     for row_index, adapter in enumerate(adapters):
@@ -331,42 +366,34 @@ def draw_matrix(
             fill, hatch, text_color = _matrix_fill(cell)
             ax.add_patch(
                 Rectangle(
-                    (column_index + 0.04, row_index + 0.06),
+                    (column_index + 0.04, row_index + (1 - CELL_HEIGHT) / 2),
                     0.92,
-                    0.88,
+                    CELL_HEIGHT,
                     facecolor=fill,
                     edgecolor=style.INK,
                     linewidth=style.OUTLINE_PT,
                     hatch=hatch or None,
                 )
             )
-            # The second line names the part that did not pass.
-            missing = cell.denominator - cell.evaluated
-            notes = [f"{cell.failed} F"] * bool(cell.failed) + [f"{missing} NS"] * bool(
-                missing and cell.evaluated
-            )
-            label = "NS" if cell.evaluated == 0 else str(cell.passed)
-            if notes:
-                ax.text(
-                    column_index + 0.5,
-                    row_index + 0.72,
-                    ", ".join(notes),
+            # The count, then each part that did not pass on a line of its own,
+            # so that no line is wider than a narrow cell.  The lines are a
+            # fixed distance apart and centred in the cell.
+            lines = _cell_lines(cell)
+            for index, line in enumerate(lines):
+                ax.annotate(
+                    line,
+                    (column_index + 0.5, row_index + 0.5),
+                    xytext=(0, ((len(lines) - 1) / 2 - index) * CELL_LINE_PT),
+                    textcoords="offset points",
                     ha="center",
                     va="center",
                     color=text_color,
-                    fontsize=style.MIN_FONT_PT,
+                    fontsize=style.MIN_FONT_PT if index else plt_size(),
+                    # A plain box, wide enough that no hatch line touches a letter.
+                    bbox={"facecolor": style.WHITE, "edgecolor": "none", "pad": 2.0}
+                    if hatch
+                    else None,
                 )
-            ax.text(
-                column_index + 0.5,
-                row_index + (0.36 if notes else 0.5),
-                label,
-                ha="center",
-                va="center",
-                color=text_color,
-                bbox={"facecolor": style.WHITE, "edgecolor": "none", "pad": 0.8}
-                if hatch
-                else None,
-            )
     denominators = {
         key: next(
             cell.denominator
@@ -389,7 +416,7 @@ def draw_matrix(
     ax.tick_params(length=0)
     for spine in ax.spines.values():
         spine.set_visible(False)
-    ax.set_title(title, loc="left")
+    return ax.set_title(title, loc="left")
 
 
 def matrix_legend(fig) -> None:
@@ -553,7 +580,7 @@ def build_accuracy_figures(
         ]
     )
 
-    with style.figure(style.DOUBLE_COLUMN_MM, 118, font_pt=8.5) as fig:
+    with style.figure(style.DOUBLE_COLUMN_MM, 130, font_pt=8.5) as fig:
         axes = fig.subplots(3, 1)
         for ax, rows, title, letter in zip(
             axes,
@@ -565,12 +592,11 @@ def build_accuracy_figures(
             ),
             "abc",
         ):
-            draw_outcome_bars(ax, rows, title=title)
-            style.panel_label(ax, letter, x=-0.02, y=1.02)
+            style.panel_label(ax, letter, draw_outcome_bars(ax, rows, title=title))
         axes[-1].set_xlabel(
             "Share of the standardised checks of each specification (%)"
         )
-        outcome_legend(fig)
+        outcome_legend(fig, keys=_outcome_keys(ibsi1, phase1, phase2))
         records.append(
             style.save(
                 fig,
@@ -582,17 +608,25 @@ def build_accuracy_figures(
         )
 
     columns2 = phase2_columns(phase2_dir)
-    with style.figure(style.DOUBLE_COLUMN_MM, 205, font_pt=8.5) as fig:
-        axes = fig.subplots(3, 1, height_ratios=[1, 1, 1])
+    matrices = (
+        ibsi1_cells(ibsi1_dir),
+        phase1_cells(phase1_dir),
+        phase2_cells(phase2_dir),
+    )
+    panel_versions = (_versions(ibsi1), _versions(phase1), _versions(phase2))
+    # Three equal panels of 205 / 3 mm hold a count and one note in each cell;
+    # a panel with more lines in a cell grows.
+    heights = [
+        205 / 3 + _matrix_extra_mm(cells, versions)
+        for cells, versions in zip(matrices, panel_versions)
+    ]
+    with style.figure(style.DOUBLE_COLUMN_MM, sum(heights), font_pt=8.5) as fig:
+        axes = fig.subplots(3, 1, height_ratios=heights)
         for ax, cells, columns, versions, title, letter in zip(
             axes,
-            (
-                ibsi1_cells(ibsi1_dir),
-                phase1_cells(phase1_dir),
-                phase2_cells(phase2_dir),
-            ),
+            matrices,
             (IBSI1_FAMILIES, PHASE1_FILTERS, columns2),
-            (_versions(ibsi1), _versions(phase1), _versions(phase2)),
+            panel_versions,
             (
                 "IBSI 1: passed standardised checks by feature family",
                 "IBSI 2 Phase 1: passed standardised 3D response maps by filter",
@@ -600,29 +634,44 @@ def build_accuracy_figures(
             ),
             "abc",
         ):
-            draw_matrix(ax, cells, columns, versions, title=title)
-            style.panel_label(ax, letter, x=-0.02, y=1.30)
+            style.panel_label(
+                ax, letter, draw_matrix(ax, cells, columns, versions, title=title)
+            )
         matrix_legend(fig)
         records.append(
             style.save(
                 fig,
                 output_dir / "figure3_conformance_by_family",
                 caption=_figure3_caption(),
-                alt_text=_figure3_alt(ibsi1_cells(ibsi1_dir)),
+                alt_text=_figure3_alt(
+                    (matrices[0], _column_names(IBSI1_FAMILIES, "ibsi1")),
+                    (
+                        matrices[1],
+                        _column_names(PHASE1_FILTERS, "phase1"),
+                        ("response map", "response maps"),
+                    ),
+                    (matrices[2], _column_names(columns2, "phase2")),
+                ),
                 sources=sources,
             )
         )
 
+    ratios = {
+        "phase1": _ratio_rows(phase1_dir, "phase1"),
+        "phase2": _ratio_rows(phase2_dir, "phase2"),
+    }
+    every = pd.concat(ratios.values(), ignore_index=True)
+    above = int((every["ratio"] > 1).sum())
     with style.figure(style.DOUBLE_COLUMN_MM, 84, font_pt=8.5) as fig:
-        for panel, (directory, phase, title, letter) in zip(
+        for panel, (phase, title, letter) in zip(
             fig.subfigures(1, 2),
             (
-                (phase1_dir, "phase1", "IBSI 2 Phase 1, 3D response maps", "a"),
-                (phase2_dir, "phase2", "IBSI 2 Phase 2, configuration B", "b"),
+                ("phase1", "IBSI 2 Phase 1, 3D response maps", "a"),
+                ("phase2", "IBSI 2 Phase 2, configuration B", "b"),
             ),
         ):
             ax_zero, ax = panel.subplots(1, 2, width_ratios=[0.16, 1])
-            draw_ratio_strip(ax_zero, ax, _ratio_rows(directory, phase))
+            draw_ratio_strip(ax_zero, ax, ratios[phase])
             panel.suptitle(title, x=0.06, ha="left", fontsize=plt_size())
             panel.text(
                 0.01,
@@ -647,9 +696,15 @@ def build_accuracy_figures(
                     "a check passes at or below it."
                 ),
                 alt_text=(
-                    "Strip plots of error relative to tolerance on a log scale for five "
-                    "packages in IBSI 2 Phase 1 and Phase 2. Every evaluated check lies "
-                    "below the tolerance line."
+                    "Strip plots of error relative to tolerance on a log scale for "
+                    f"{style.counted(len(set(every['adapter'])), 'package')} in IBSI 2 "
+                    "Phase 1 and Phase 2. "
+                    + (
+                        f"{style.share(above, len(every)).capitalize()} evaluated checks "
+                        "lie above the tolerance line."
+                        if above
+                        else "Every evaluated check lies at or below the tolerance line."
+                    )
                 ),
                 sources=sources,
             )
@@ -658,57 +713,127 @@ def build_accuracy_figures(
     return records
 
 
+def _outcome_keys(*panels: Sequence[Outcomes]) -> tuple[str, ...]:
+    """The outcomes of the bars: not evaluated only when a bar has it."""
+
+    keys: tuple[str, ...] = ("passed", "failed", "not_supported")
+    if any(row.not_evaluated for rows in panels for row in rows):
+        keys += ("not_evaluated",)
+    return keys
+
+
+def _segment_key(keys: Sequence[str]) -> str:
+    """Name each kind of segment by its pattern and letter first, then its tone."""
+
+    names = {
+        "passed": "solid dark without a letter, passed",
+        "failed": "cross-hatched mid-grey (F), failed",
+        "not_supported": "diagonal-hatched white (NS), checks that the package does "
+        "not support",
+        "not_evaluated": "plain light grey (NE), not evaluated: a missing, non-finite "
+        "or ambiguous value",
+    }
+    return "Segments: " + "; ".join(names[key] for key in keys) + "."
+
+
+BAR_TEXT = (
+    " A number in a solid dark segment gives the passed count. The text at the bar "
+    "end gives passed / total, then each other segment as its count and letter."
+)
+
+
 def _figure2_caption(ibsi1, phase1, phase2) -> str:
     return (
         "Conformance outcomes on fixed denominators. Each bar is one package; its "
-        "length is the share of all standardised checks of that specification. Dark "
-        "segments passed, mid-grey cross-hatched segments (F) failed, white "
-        "diagonal-hatched segments (NS) are checks the package does not support. "
-        "The text at the bar end gives passed / total and the small segments. "
-        f"a, IBSI 1 digital phantom, {ibsi1[0].total} standardised checks (3D merged "
+        "length is the share of all standardised checks of that specification. "
+        + _segment_key(_outcome_keys(ibsi1, phase1, phase2))
+        + BAR_TEXT
+        + f" a, IBSI 1 digital phantom, {ibsi1[0].total} standardised checks (3D merged "
         f"profile). b, IBSI 2 Phase 1, {phase1[0].total} standardised 3D response "
         f"maps. c, IBSI 2 Phase 2, {phase2[0].total} standardised configuration-B "
         "checks. Packages are listed with their versions."
     )
 
 
-def _figure2_alt(ibsi1) -> str:
-    by = {row.adapter: row for row in ibsi1}
-    best = [
-        style.ADAPTER[key].label for key, row in by.items() if row.passed == row.total
+def _figure2_alt(ibsi1: Sequence[Outcomes]) -> str:
+    total = ibsi1[0].total
+    complete = [
+        style.ADAPTER[row.adapter].label for row in ibsi1 if row.passed == total
     ]
-    pyrad = by.get("pyradiomics")
-    text = (
-        "Stacked bar charts of conformance outcomes for five software packages in IBSI 1 "
-        f"and IBSI 2. {' and '.join(best)} pass all {ibsi1[0].total} IBSI 1 checks"
+    parts = (
+        [f"{style.listed(complete)} pass{'es' if len(complete) == 1 else ''} all"]
+        if complete
+        else []
     )
-    if pyrad is not None:
-        text += f"; PyRadiomics passes {pyrad.passed} and does not support {pyrad.not_supported}"
-    return text + "."
+    for row in ibsi1:
+        if row.passed == total:
+            continue
+        part = f"{style.ADAPTER[row.adapter].label} passes {row.passed}"
+        if row.not_supported:
+            part += f" and does not support {row.not_supported}"
+        parts.append(part)
+    return (
+        "Stacked bar charts of conformance outcomes for "
+        f"{style.counted(len(ibsi1), 'software package')} in IBSI 1 and IBSI 2. Of "
+        f"the {total} IBSI 1 checks, " + "; ".join(parts) + "."
+    )
 
 
 def _figure3_caption() -> str:
     return (
         "Conformance by feature family. Each cell gives the number of passed "
-        "standardised checks; the column header gives the fixed denominator n. Black "
-        "cells: all checks passed. Mid-grey cells: 50 to 99 percent passed. White cells: "
-        "below 50 percent passed. Hatched cells (NS): not supported. A failure count is "
-        "shown as n F. a, IBSI 1 Table 2 feature families. b, IBSI 2 Phase 1 3D filter "
-        "families. c, IBSI 2 Phase 2 published configuration-B filters; 5.B (dagger) "
-        "averages native 2D Gabor responses over three orthogonal planes, as IBSI "
-        "specifies."
+        "standardised checks, and the column header gives the fixed denominator n. "
+        "Lines below give the failed checks (n F) and the unsupported checks (n NS). "
+        "The fill repeats the share passed: black for all checks, mid-grey for 50 to "
+        "99 percent and white for below 50 percent. A diagonal-hatched cell marked NS: "
+        "not supported, no check evaluated. a, IBSI 1 Table 2 feature families. b, "
+        "IBSI 2 Phase 1 3D filter families. c, IBSI 2 Phase 2 published "
+        "configuration-B filters; 5.B (dagger) averages native 2D Gabor responses over "
+        "three orthogonal planes, as IBSI specifies."
     )
 
 
-def _figure3_alt(cells: Mapping[tuple[str, str], Cell]) -> str:
-    failures = [
-        f"{style.ADAPTER[adapter].label} fails {cell.failed} {dict(IBSI1_FAMILIES)[family].replace(chr(10), ' ').lower()}"
-        for (adapter, family), cell in cells.items()
-        if cell.failed
-    ]
+def _column_names(columns: Sequence[tuple[str, str]], kind: str) -> dict[str, str]:
+    """Column names for running text: Phase 2 columns are configurations."""
+
+    if kind == "phase2":
+        return {key: f"configuration {key}" for key, _ in columns}
+    return {key: label.replace("\n", " ") for key, label in columns}
+
+
+def _failures(
+    cells: Mapping[tuple[str, str], Cell],
+    names: Mapping[str, str],
+    noun: tuple[str, str] = ("check", "checks"),
+) -> str:
+    """Which package fails how many checks in which column, for alt text."""
+
+    parts = []
+    for adapter in style.ADAPTER_ORDER:
+        failed = [
+            (cells[(adapter, key)].failed, name)
+            for key, name in names.items()
+            if (adapter, key) in cells and cells[(adapter, key)].failed
+        ]
+        if not failed:
+            continue
+        count, name = failed[0]
+        words = [
+            f"{style.spelled(count)} {noun[0] if count == 1 else noun[1]} in {name}"
+        ]
+        words += [f"{style.spelled(count)} in {name}" for count, name in failed[1:]]
+        parts.append(f"{style.ADAPTER[adapter].label} fails {style.listed(words)}")
+    return "; ".join(parts) or f"no package fails a {noun[0]}"
+
+
+def _figure3_alt(ibsi1, phase1, phase2) -> str:
+    """Each argument: the cells, the column names and the noun of one panel."""
+
     return (
-        "Three matrices of passed checks by feature family and package. Most cells show "
-        "that all checks passed; " + "; ".join(failures) + " checks."
+        "Three matrices of passed checks by package: IBSI 1 feature families, IBSI 2 "
+        "Phase 1 filters and IBSI 2 Phase 2 configurations. "
+        f"In IBSI 1, {_failures(*ibsi1)}. In Phase 1, {_failures(*phase1)}. "
+        f"In Phase 2, {_failures(*phase2)}."
     )
 
 
@@ -865,19 +990,20 @@ def release_figures(report_dir: Path, kind: str) -> list[dict[str, Any]]:
         ax = fig.subplots()
         draw_outcome_bars(ax, outcomes, title=f"{name}: {outcomes[0].total} {unit}")
         ax.set_xlabel("Share of the standardised checks (%)")
-        outcome_legend(fig)
+        outcome_legend(fig, keys=_outcome_keys(outcomes))
         records.append(
             style.save(
                 fig,
                 report_dir / "figure_conformance_outcomes",
                 caption=(
                     f"{name} outcomes on the fixed denominator of {outcomes[0].total} {unit}. "
-                    "Dark segments passed, mid-grey cross-hatched segments (F) failed, white "
-                    "diagonal-hatched segments (NS) are not supported. The bar-end text gives "
-                    "passed / total and the small segments." + scope
+                    + _segment_key(_outcome_keys(outcomes))
+                    + BAR_TEXT
+                    + scope
                 ),
                 alt_text=(
-                    f"Stacked bar chart of {name} outcomes for {len(outcomes)} packages: "
+                    f"Stacked bar chart of {name} outcomes for "
+                    f"{style.counted(len(outcomes), 'package')}: "
                     + "; ".join(
                         f"{style.ADAPTER[row.adapter].label} passes {row.passed} of {row.total}"
                         for row in outcomes
@@ -886,13 +1012,16 @@ def release_figures(report_dir: Path, kind: str) -> list[dict[str, Any]]:
                 ),
             )
         )
-    with style.figure(style.DOUBLE_COLUMN_MM, 80, font_pt=8.5) as fig:
+    versions = _versions(outcomes)
+    with style.figure(
+        style.DOUBLE_COLUMN_MM, 80 + _matrix_extra_mm(cells, versions), font_pt=8.5
+    ) as fig:
         ax = fig.subplots()
         draw_matrix(
             ax,
             cells,
             columns,
-            _versions(outcomes),
+            versions,
             title=f"{name}: passed {unit} by family",
         )
         matrix_legend(fig)
@@ -908,8 +1037,19 @@ def release_figures(report_dir: Path, kind: str) -> list[dict[str, Any]]:
                     else ""
                 )
                 + scope,
-                alt_text=f"Matrix of passed {name} checks by family and package."
-                + scope,
+                alt_text=(
+                    f"Matrix of passed {name} {unit} by family for "
+                    f"{style.counted(len(outcomes), 'package')}; "
+                    + _failures(
+                        cells,
+                        _column_names(columns, kind),
+                        ("response map", "response maps")
+                        if kind == "phase1"
+                        else ("check", "checks"),
+                    )
+                    + "."
+                    + scope
+                ),
             )
         )
     ratios = _ratio_rows(report_dir, kind) if kind in {"phase1", "phase2"} else None
@@ -940,7 +1080,8 @@ def release_figures(report_dir: Path, kind: str) -> list[dict[str, Any]]:
                     ),
                     alt_text=(
                         f"Strip plot of {name} error relative to tolerance for each package; "
-                        f"{above} of {len(ratios)} evaluated checks lie above the tolerance line."
+                        f"{style.share(above, len(ratios))} evaluated checks lie above the "
+                        "tolerance line."
                     ),
                 )
             )
