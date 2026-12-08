@@ -1,0 +1,1648 @@
+{
+  "adapter_environments": {
+    "medimage": {
+      "available": true,
+      "configured_release_version": "0.9.8",
+      "distribution": "medimage-pkg",
+      "distribution_version": "0.9.8",
+      "environment_freeze_sha256": "8ee4d6053f7720f1bbe015c8872cc4bded211b405dca7bccb59d01de1b0881b2",
+      "environment_metadata_sha256": "02aa03c34f735f72e54ecd16ea9027db8fe768e8c9825700eca0412d0dbc03e1",
+      "numpy_config": {
+        "available": true,
+        "show_config": "Build Dependencies:\n  blas:\n    detection method: pkgconfig\n    found: true\n    include directory: /c/opt/64/include\n    lib directory: /c/opt/64/lib\n    name: openblas64\n    openblas configuration: USE_64BITINT=1 DYNAMIC_ARCH=1 DYNAMIC_OLDER= NO_CBLAS=\n      NO_LAPACK= NO_LAPACKE= NO_AFFINITY=1 USE_OPENMP= SKYLAKEX MAX_THREADS=2\n    pc file directory: C:/opt/64/lib/pkgconfig\n    version: 0.3.23.dev\n  lapack:\n    detection method: internal\n    found: true\n    include directory: unknown\n    lib directory: unknown\n    name: dep1991176392224\n    openblas configuration: unknown\n    pc file directory: unknown\n    version: 1.26.4\nCompilers:\n  c:\n    commands: cl\n    linker: link\n    name: msvc\n    version: 19.29.30153\n  c++:\n    commands: cl\n    linker: link\n    name: msvc\n    version: 19.29.30153\n  cython:\n    commands: cython\n    linker: cython\n    name: cython\n    version: 3.0.8\nMachine Information:\n  build:\n    cpu: x86_64\n    endian: little\n    family: x86_64\n    system: windows\n  host:\n    cpu: x86_64\n    endian: little\n    family: x86_64\n    system: windows\nPython Information:\n  path: C:\\Users\\runneradmin\\AppData\\Local\\Temp\\cibw-run-ttpxlqh5\\cp310-win_amd64\\build\\venv\\Scripts\\python.exe\n  version: '3.10'\nSIMD Extensions:\n  baseline:\n  - SSE\n  - SSE2\n  - SSE3\n  found:\n  - SSSE3\n  - SSE41\n  - POPCNT\n  - SSE42\n  - AVX\n  - F16C\n  - FMA3\n  - AVX2\n  - AVX512F\n  - AVX512CD\n  - AVX512_SKX\n  - AVX512_CLX\n  - AVX512_CNL\n  - AVX512_ICL",
+        "version": "1.26.4"
+      },
+      "packages": [
+        [
+          "Cython",
+          "3.2.8"
+        ],
+        [
+          "Flask",
+          "3.1.3"
+        ],
+        [
+          "ImageIO",
+          "2.37.4"
+        ],
+        [
+          "Jinja2",
+          "3.1.6"
+        ],
+        [
+          "MarkupSafe",
+          "3.0.3"
+        ],
+        [
+          "PyWavelets",
+          "1.8.0"
+        ],
+        [
+          "PyYAML",
+          "6.0.3"
+        ],
+        [
+          "Pygments",
+          "2.20.0"
+        ],
+        [
+          "Send2Trash",
+          "2.1.0"
+        ],
+        [
+          "Sphinx",
+          "8.1.3"
+        ],
+        [
+          "Werkzeug",
+          "3.1.8"
+        ],
+        [
+          "aiohappyeyeballs",
+          "2.7.1"
+        ],
+        [
+          "aiohttp",
+          "3.14.2"
+        ],
+        [
+          "aiohttp-cors",
+          "0.8.1"
+        ],
+        [
+          "aiosignal",
+          "1.4.0"
+        ],
+        [
+          "alabaster",
+          "1.0.0"
+        ],
+        [
+          "annotated-types",
+          "0.7.0"
+        ],
+        [
+          "anyio",
+          "4.14.2"
+        ],
+        [
+          "argon2-cffi",
+          "25.1.0"
+        ],
+        [
+          "argon2-cffi-bindings",
+          "25.1.0"
+        ],
+        [
+          "arrow",
+          "1.4.0"
+        ],
+        [
+          "asttokens",
+          "3.0.2"
+        ],
+        [
+          "async-lru",
+          "2.3.0"
+        ],
+        [
+          "async-timeout",
+          "5.0.1"
+        ],
+        [
+          "attrs",
+          "26.1.0"
+        ],
+        [
+          "babel",
+          "2.18.0"
+        ],
+        [
+          "beautifulsoup4",
+          "4.15.0"
+        ],
+        [
+          "bleach",
+          "6.4.0"
+        ],
+        [
+          "blinker",
+          "1.9.0"
+        ],
+        [
+          "category_encoders",
+          "2.7.0"
+        ],
+        [
+          "certifi",
+          "2026.6.17"
+        ],
+        [
+          "cffi",
+          "2.1.0"
+        ],
+        [
+          "charset-normalizer",
+          "3.4.9"
+        ],
+        [
+          "choreographer",
+          "1.3.0"
+        ],
+        [
+          "click",
+          "8.4.2"
+        ],
+        [
+          "cloudpickle",
+          "3.1.2"
+        ],
+        [
+          "colorama",
+          "0.4.6"
+        ],
+        [
+          "colorful",
+          "0.5.8"
+        ],
+        [
+          "comm",
+          "0.2.3"
+        ],
+        [
+          "contourpy",
+          "1.3.2"
+        ],
+        [
+          "cryptography",
+          "49.0.0"
+        ],
+        [
+          "cycler",
+          "0.12.1"
+        ],
+        [
+          "dash",
+          "4.4.0"
+        ],
+        [
+          "debugpy",
+          "1.8.21"
+        ],
+        [
+          "decorator",
+          "5.3.1"
+        ],
+        [
+          "defusedxml",
+          "0.7.1"
+        ],
+        [
+          "deprecation",
+          "2.1.0"
+        ],
+        [
+          "distlib",
+          "0.4.3"
+        ],
+        [
+          "docutils",
+          "0.21.2"
+        ],
+        [
+          "exceptiongroup",
+          "1.3.1"
+        ],
+        [
+          "executing",
+          "2.2.1"
+        ],
+        [
+          "fastjsonschema",
+          "2.21.2"
+        ],
+        [
+          "filelock",
+          "3.31.2"
+        ],
+        [
+          "fonttools",
+          "4.63.0"
+        ],
+        [
+          "fqdn",
+          "1.5.1"
+        ],
+        [
+          "frozenlist",
+          "1.8.0"
+        ],
+        [
+          "google-api-core",
+          "2.32.0"
+        ],
+        [
+          "google-auth",
+          "2.56.0"
+        ],
+        [
+          "googleapis-common-protos",
+          "1.75.0"
+        ],
+        [
+          "grpcio",
+          "1.82.1"
+        ],
+        [
+          "h11",
+          "0.16.0"
+        ],
+        [
+          "httpcore",
+          "1.0.9"
+        ],
+        [
+          "httpx",
+          "0.28.1"
+        ],
+        [
+          "idna",
+          "3.18"
+        ],
+        [
+          "imagesize",
+          "2.0.0"
+        ],
+        [
+          "imbalanced-learn",
+          "0.14.2"
+        ],
+        [
+          "importlib_metadata",
+          "9.0.0"
+        ],
+        [
+          "importlib_resources",
+          "7.1.0"
+        ],
+        [
+          "ipykernel",
+          "7.3.0"
+        ],
+        [
+          "ipython",
+          "8.39.0"
+        ],
+        [
+          "ipywidgets",
+          "8.1.8"
+        ],
+        [
+          "isoduration",
+          "20.11.0"
+        ],
+        [
+          "isort",
+          "8.0.1"
+        ],
+        [
+          "itsdangerous",
+          "2.2.0"
+        ],
+        [
+          "janus",
+          "2.0.0"
+        ],
+        [
+          "jedi",
+          "0.20.0"
+        ],
+        [
+          "joblib",
+          "1.3.2"
+        ],
+        [
+          "json5",
+          "0.15.0"
+        ],
+        [
+          "jsonpointer",
+          "3.1.1"
+        ],
+        [
+          "jsonschema",
+          "4.26.0"
+        ],
+        [
+          "jsonschema-specifications",
+          "2025.9.1"
+        ],
+        [
+          "jupyter",
+          "1.1.1"
+        ],
+        [
+          "jupyter-console",
+          "6.6.3"
+        ],
+        [
+          "jupyter-events",
+          "0.12.1"
+        ],
+        [
+          "jupyter-lsp",
+          "2.3.1"
+        ],
+        [
+          "jupyter_builder",
+          "1.1.1"
+        ],
+        [
+          "jupyter_client",
+          "8.9.1"
+        ],
+        [
+          "jupyter_core",
+          "5.9.1"
+        ],
+        [
+          "jupyter_server",
+          "2.20.0"
+        ],
+        [
+          "jupyter_server_terminals",
+          "0.5.4"
+        ],
+        [
+          "jupyterlab",
+          "4.6.1"
+        ],
+        [
+          "jupyterlab_pygments",
+          "0.3.0"
+        ],
+        [
+          "jupyterlab_server",
+          "2.28.0"
+        ],
+        [
+          "jupyterlab_widgets",
+          "3.0.16"
+        ],
+        [
+          "kaleido",
+          "1.3.0"
+        ],
+        [
+          "kiwisolver",
+          "1.5.0"
+        ],
+        [
+          "lark",
+          "1.3.1"
+        ],
+        [
+          "lazy-loader",
+          "0.5"
+        ],
+        [
+          "lightgbm",
+          "4.7.0"
+        ],
+        [
+          "llvmlite",
+          "0.48.0"
+        ],
+        [
+          "logistro",
+          "2.0.1"
+        ],
+        [
+          "lxml",
+          "6.1.1"
+        ],
+        [
+          "matplotlib",
+          "3.7.5"
+        ],
+        [
+          "matplotlib-inline",
+          "0.2.2"
+        ],
+        [
+          "medimage-pkg",
+          "0.9.8"
+        ],
+        [
+          "mistune",
+          "3.3.3"
+        ],
+        [
+          "msgpack",
+          "1.2.1"
+        ],
+        [
+          "multidict",
+          "6.7.1"
+        ],
+        [
+          "narwhals",
+          "2.24.0"
+        ],
+        [
+          "nbclient",
+          "0.11.0"
+        ],
+        [
+          "nbconvert",
+          "7.17.1"
+        ],
+        [
+          "nbformat",
+          "5.10.4"
+        ],
+        [
+          "nest-asyncio",
+          "1.6.0"
+        ],
+        [
+          "nest-asyncio2",
+          "1.7.2"
+        ],
+        [
+          "networkx",
+          "3.4.2"
+        ],
+        [
+          "neuroCombat",
+          "0.2.12"
+        ],
+        [
+          "nibabel",
+          "5.4.2"
+        ],
+        [
+          "nilearn",
+          "0.10.4"
+        ],
+        [
+          "notebook",
+          "7.6.0"
+        ],
+        [
+          "notebook_shim",
+          "0.2.4"
+        ],
+        [
+          "numba",
+          "0.66.0"
+        ],
+        [
+          "numpy",
+          "1.26.4"
+        ],
+        [
+          "numpyencoder",
+          "0.3.2"
+        ],
+        [
+          "opencensus",
+          "0.11.4"
+        ],
+        [
+          "opencensus-context",
+          "0.1.3"
+        ],
+        [
+          "opentelemetry-api",
+          "1.44.0"
+        ],
+        [
+          "opentelemetry-exporter-prometheus",
+          "0.65b0"
+        ],
+        [
+          "opentelemetry-proto",
+          "1.44.0"
+        ],
+        [
+          "opentelemetry-sdk",
+          "1.44.0"
+        ],
+        [
+          "opentelemetry-semantic-conventions",
+          "0.65b0"
+        ],
+        [
+          "orjson",
+          "3.11.9"
+        ],
+        [
+          "overrides",
+          "7.7.0"
+        ],
+        [
+          "packaging",
+          "26.2"
+        ],
+        [
+          "pandas",
+          "1.5.3"
+        ],
+        [
+          "pandocfilters",
+          "1.5.1"
+        ],
+        [
+          "parso",
+          "0.8.7"
+        ],
+        [
+          "patsy",
+          "1.0.2"
+        ],
+        [
+          "pillow",
+          "12.3.0"
+        ],
+        [
+          "pip",
+          "26.1.2"
+        ],
+        [
+          "platformdirs",
+          "4.10.1"
+        ],
+        [
+          "plotly",
+          "6.9.0"
+        ],
+        [
+          "plotly-resampler",
+          "0.11.0"
+        ],
+        [
+          "pmdarima",
+          "2.0.4"
+        ],
+        [
+          "prometheus_client",
+          "0.25.0"
+        ],
+        [
+          "prompt_toolkit",
+          "3.0.52"
+        ],
+        [
+          "propcache",
+          "0.5.2"
+        ],
+        [
+          "proto-plus",
+          "1.28.1"
+        ],
+        [
+          "protobuf",
+          "7.35.1"
+        ],
+        [
+          "psutil",
+          "7.2.2"
+        ],
+        [
+          "pure_eval",
+          "0.2.3"
+        ],
+        [
+          "py-spy",
+          "0.4.2"
+        ],
+        [
+          "pyasn1",
+          "0.6.4"
+        ],
+        [
+          "pyasn1_modules",
+          "0.4.2"
+        ],
+        [
+          "pycaret",
+          "3.3.2"
+        ],
+        [
+          "pycparser",
+          "3.0"
+        ],
+        [
+          "pydantic",
+          "2.13.4"
+        ],
+        [
+          "pydantic_core",
+          "2.46.4"
+        ],
+        [
+          "pydicom",
+          "3.0.2"
+        ],
+        [
+          "pyod",
+          "3.4.0"
+        ],
+        [
+          "pyparsing",
+          "3.3.2"
+        ],
+        [
+          "python-dateutil",
+          "2.9.0.post0"
+        ],
+        [
+          "python-discovery",
+          "1.4.4"
+        ],
+        [
+          "python-json-logger",
+          "4.1.0"
+        ],
+        [
+          "pytz",
+          "2026.2"
+        ],
+        [
+          "pywinpty",
+          "3.0.5"
+        ],
+        [
+          "pyzmq",
+          "27.1.0"
+        ],
+        [
+          "ray",
+          "2.56.1"
+        ],
+        [
+          "referencing",
+          "0.37.0"
+        ],
+        [
+          "requests",
+          "2.34.2"
+        ],
+        [
+          "retrying",
+          "1.4.2"
+        ],
+        [
+          "rfc3339-validator",
+          "0.1.4"
+        ],
+        [
+          "rfc3986-validator",
+          "0.1.1"
+        ],
+        [
+          "rfc3987-syntax",
+          "1.1.0"
+        ],
+        [
+          "rpds-py",
+          "0.30.0"
+        ],
+        [
+          "schemdraw",
+          "0.15"
+        ],
+        [
+          "scikit-base",
+          "0.7.8"
+        ],
+        [
+          "scikit-image",
+          "0.25.2"
+        ],
+        [
+          "scikit-learn",
+          "1.4.2"
+        ],
+        [
+          "scikit-plot",
+          "0.3.7"
+        ],
+        [
+          "scipy",
+          "1.11.4"
+        ],
+        [
+          "seaborn",
+          "0.13.2"
+        ],
+        [
+          "setuptools",
+          "83.0.0"
+        ],
+        [
+          "simpleitk",
+          "2.5.5"
+        ],
+        [
+          "simplejson",
+          "4.1.1"
+        ],
+        [
+          "six",
+          "1.17.0"
+        ],
+        [
+          "sklearn-compat",
+          "0.1.6"
+        ],
+        [
+          "sktime",
+          "0.26.0"
+        ],
+        [
+          "smart_open",
+          "8.0.1"
+        ],
+        [
+          "snowballstemmer",
+          "3.1.1"
+        ],
+        [
+          "soupsieve",
+          "2.9"
+        ],
+        [
+          "sphinx-carousel",
+          "1.2.0"
+        ],
+        [
+          "sphinx-jsonschema",
+          "1.19.1"
+        ],
+        [
+          "sphinx-rtd-dark-mode",
+          "1.2.4"
+        ],
+        [
+          "sphinx_rtd_theme",
+          "3.1.0"
+        ],
+        [
+          "sphinxcontrib-applehelp",
+          "2.0.0"
+        ],
+        [
+          "sphinxcontrib-devhelp",
+          "2.0.0"
+        ],
+        [
+          "sphinxcontrib-htmlhelp",
+          "2.1.0"
+        ],
+        [
+          "sphinxcontrib-jquery",
+          "4.1"
+        ],
+        [
+          "sphinxcontrib-jsmath",
+          "1.0.1"
+        ],
+        [
+          "sphinxcontrib-qthelp",
+          "2.0.0"
+        ],
+        [
+          "sphinxcontrib-serializinghtml",
+          "2.0.0"
+        ],
+        [
+          "stack-data",
+          "0.6.3"
+        ],
+        [
+          "statsmodels",
+          "0.14.6"
+        ],
+        [
+          "tabulate",
+          "0.10.0"
+        ],
+        [
+          "tbats",
+          "1.1.3"
+        ],
+        [
+          "terminado",
+          "0.18.1"
+        ],
+        [
+          "threadpoolctl",
+          "3.6.0"
+        ],
+        [
+          "tifffile",
+          "2025.5.10"
+        ],
+        [
+          "tinycss2",
+          "1.5.1"
+        ],
+        [
+          "tomli",
+          "2.4.1"
+        ],
+        [
+          "tornado",
+          "6.5.7"
+        ],
+        [
+          "tqdm",
+          "4.69.0"
+        ],
+        [
+          "traitlets",
+          "5.15.1"
+        ],
+        [
+          "tsdownsample",
+          "0.1.5.1"
+        ],
+        [
+          "typing-inspection",
+          "0.4.2"
+        ],
+        [
+          "typing_extensions",
+          "4.16.0"
+        ],
+        [
+          "tzdata",
+          "2026.3"
+        ],
+        [
+          "uri-template",
+          "1.3.0"
+        ],
+        [
+          "urllib3",
+          "2.7.0"
+        ],
+        [
+          "virtualenv",
+          "21.6.1"
+        ],
+        [
+          "wcwidth",
+          "0.8.2"
+        ],
+        [
+          "webcolors",
+          "25.10.0"
+        ],
+        [
+          "webencodings",
+          "0.5.1"
+        ],
+        [
+          "websocket-client",
+          "1.9.0"
+        ],
+        [
+          "wget",
+          "3.2"
+        ],
+        [
+          "wheel",
+          "0.47.0"
+        ],
+        [
+          "widgetsnbextension",
+          "4.0.15"
+        ],
+        [
+          "wrapt",
+          "2.2.2"
+        ],
+        [
+          "xgboost",
+          "3.2.0"
+        ],
+        [
+          "xxhash",
+          "3.8.1"
+        ],
+        [
+          "yarl",
+          "1.24.5"
+        ],
+        [
+          "yellowbrick",
+          "1.5"
+        ],
+        [
+          "zipp",
+          "4.1.0"
+        ]
+      ],
+      "profile_python": "3.10",
+      "python": "{REPO}\\.venvs\\adapters\\medimage\\Scripts\\python.exe",
+      "python_version": "3.10.20"
+    },
+    "mirp": {
+      "available": true,
+      "configured_release_version": "2.7.0",
+      "distribution": "mirp",
+      "distribution_version": "2.7.0",
+      "environment_freeze_sha256": "dcc1450240846cdedca598b40c26caa4c4f4c2d51ad2944e0d27470c713fc6f9",
+      "environment_metadata_sha256": "df5dde7877f2f4f4628d7d46154f6306cf752593b11bfbe1c211f9c388043f88",
+      "numpy_config": {
+        "available": true,
+        "show_config": "{\n  \"Compilers\": {\n    \"c\": {\n      \"name\": \"msvc\",\n      \"linker\": \"link\",\n      \"version\": \"19.44.35228\",\n      \"commands\": \"cl\"\n    },\n    \"cython\": {\n      \"name\": \"cython\",\n      \"linker\": \"cython\",\n      \"version\": \"3.2.9\",\n      \"commands\": \"cython\"\n    },\n    \"c++\": {\n      \"name\": \"msvc\",\n      \"linker\": \"link\",\n      \"version\": \"19.44.35228\",\n      \"commands\": \"cl\"\n    }\n  },\n  \"Machine Information\": {\n    \"host\": {\n      \"cpu\": \"x86_64\",\n      \"family\": \"x86_64\",\n      \"endian\": \"little\",\n      \"system\": \"windows\"\n    },\n    \"build\": {\n      \"cpu\": \"x86_64\",\n      \"family\": \"x86_64\",\n      \"endian\": \"little\",\n      \"system\": \"windows\"\n    }\n  },\n  \"Build Dependencies\": {\n    \"blas\": {\n      \"name\": \"scipy-openblas\",\n      \"found\": true,\n      \"version\": \"0.3.34.0.0\",\n      \"detection method\": \"pkgconfig\",\n      \"include directory\": \"C:/Users/runneradmin/AppData/Local/Temp/cibw-run-aabpcgf3/cp312-win_amd64/build/venv/Lib/site-packages/scipy_openblas64/include\",\n      \"lib directory\": \"C:/Users/runneradmin/AppData/Local/Temp/cibw-run-aabpcgf3/cp312-win_amd64/build/venv/Lib/site-packages/scipy_openblas64/lib\",\n      \"openblas configuration\": \"OpenBLAS 0.3.34.0.0  USE64BITINT DYNAMIC_ARCH NO_AFFINITY SkylakeX MAX_THREADS=24\",\n      \"pc file directory\": \"D:/a/numpy-release/numpy-release/.openblas\"\n    },\n    \"lapack\": {\n      \"name\": \"scipy-openblas\",\n      \"found\": true,\n      \"version\": \"0.3.34.0.0\",\n      \"detection method\": \"pkgconfig\",\n      \"include directory\": \"C:/Users/runneradmin/AppData/Local/Temp/cibw-run-aabpcgf3/cp312-win_amd64/build/venv/Lib/site-packages/scipy_openblas64/include\",\n      \"lib directory\": \"C:/Users/runneradmin/AppData/Local/Temp/cibw-run-aabpcgf3/cp312-win_amd64/build/venv/Lib/site-packages/scipy_openblas64/lib\",\n      \"openblas configuration\": \"OpenBLAS 0.3.34.0.0  USE64BITINT DYNAMIC_ARCH NO_AFFINITY SkylakeX MAX_THREADS=24\",\n      \"pc file directory\": \"D:/a/numpy-release/numpy-release/.openblas\"\n    }\n  },\n  \"Python Information\": {\n    \"path\": \"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\build-env-03ol50fu\\\\Scripts\\\\python.exe\",\n    \"version\": \"3.12\"\n  },\n  \"SIMD Extensions\": {\n    \"baseline\": [\n      \"X86_V2\"\n    ],\n    \"found\": [\n      \"X86_V3\"\n    ]\n  }\n}",
+        "version": "2.5.2"
+      },
+      "packages": [
+        [
+          "ImageIO",
+          "2.37.4"
+        ],
+        [
+          "PyWavelets",
+          "1.9.0"
+        ],
+        [
+          "contourpy",
+          "1.3.3"
+        ],
+        [
+          "cycler",
+          "0.12.1"
+        ],
+        [
+          "fonttools",
+          "4.63.0"
+        ],
+        [
+          "itk",
+          "5.4.7"
+        ],
+        [
+          "itk-core",
+          "5.4.7"
+        ],
+        [
+          "itk-filtering",
+          "5.4.7"
+        ],
+        [
+          "itk-io",
+          "5.4.7"
+        ],
+        [
+          "itk-numerics",
+          "5.4.7"
+        ],
+        [
+          "itk-registration",
+          "5.4.7"
+        ],
+        [
+          "itk-segmentation",
+          "5.4.7"
+        ],
+        [
+          "kiwisolver",
+          "1.5.0"
+        ],
+        [
+          "lazy-loader",
+          "0.5"
+        ],
+        [
+          "matplotlib",
+          "3.11.1"
+        ],
+        [
+          "mirp",
+          "2.7.0"
+        ],
+        [
+          "networkx",
+          "3.6.1"
+        ],
+        [
+          "numpy",
+          "2.5.2"
+        ],
+        [
+          "packaging",
+          "26.3"
+        ],
+        [
+          "pandas",
+          "3.0.5"
+        ],
+        [
+          "pillow",
+          "12.3.0"
+        ],
+        [
+          "pip",
+          "26.2.1"
+        ],
+        [
+          "pydicom",
+          "3.0.2"
+        ],
+        [
+          "pyparsing",
+          "3.3.2"
+        ],
+        [
+          "python-dateutil",
+          "2.9.0.post0"
+        ],
+        [
+          "scikit-image",
+          "0.26.0"
+        ],
+        [
+          "scipy",
+          "1.18.0"
+        ],
+        [
+          "six",
+          "1.17.0"
+        ],
+        [
+          "tifffile",
+          "2026.8.16"
+        ],
+        [
+          "tzdata",
+          "2026.3"
+        ]
+      ],
+      "profile_python": "3.12",
+      "python": "{REPO}\\.venvs\\adapters\\mirp\\Scripts\\python.exe",
+      "python_version": "3.12.10"
+    },
+    "pictologics": {
+      "available": true,
+      "configured_release_version": "1.0.1",
+      "distribution": "pictologics",
+      "distribution_version": "1.0.1",
+      "environment_freeze_sha256": "d11877886e24c74c9c1a36b5b0d28f8456ba430b0e104d667d0b824d7491ee73",
+      "environment_metadata_sha256": "e649c1eff27b7da0255fbf8952b94c6dcf95c6513d9b90ece2eb73b368e5986a",
+      "numpy_config": {
+        "available": true,
+        "show_config": "Build Dependencies:\n  blas:\n    detection method: pkgconfig\n    found: true\n    include directory: C:/Users/runneradmin/AppData/Local/Temp/cibw-run-q7k2ejt3/cp312-win_amd64/build/venv/Lib/site-packages/scipy_openblas64/include\n    lib directory: C:/Users/runneradmin/AppData/Local/Temp/cibw-run-q7k2ejt3/cp312-win_amd64/build/venv/Lib/site-packages/scipy_openblas64/lib\n    name: scipy-openblas\n    openblas configuration: OpenBLAS 0.3.30  USE64BITINT DYNAMIC_ARCH NO_AFFINITY\n      Haswell MAX_THREADS=24\n    pc file directory: D:/a/numpy-release/numpy-release/.openblas\n    version: 0.3.30\n  lapack:\n    detection method: pkgconfig\n    found: true\n    include directory: C:/Users/runneradmin/AppData/Local/Temp/cibw-run-q7k2ejt3/cp312-win_amd64/build/venv/Lib/site-packages/scipy_openblas64/include\n    lib directory: C:/Users/runneradmin/AppData/Local/Temp/cibw-run-q7k2ejt3/cp312-win_amd64/build/venv/Lib/site-packages/scipy_openblas64/lib\n    name: scipy-openblas\n    openblas configuration: OpenBLAS 0.3.30  USE64BITINT DYNAMIC_ARCH NO_AFFINITY\n      Haswell MAX_THREADS=24\n    pc file directory: D:/a/numpy-release/numpy-release/.openblas\n    version: 0.3.30\nCompilers:\n  c:\n    commands: cl\n    linker: link\n    name: msvc\n    version: 19.44.35219\n  c++:\n    commands: cl\n    linker: link\n    name: msvc\n    version: 19.44.35219\n  cython:\n    commands: cython\n    linker: cython\n    name: cython\n    version: 3.2.1\nMachine Information:\n  build:\n    cpu: x86_64\n    endian: little\n    family: x86_64\n    system: windows\n  host:\n    cpu: x86_64\n    endian: little\n    family: x86_64\n    system: windows\nPython Information:\n  path: C:\\Users\\runneradmin\\AppData\\Local\\Temp\\build-env-fls87aak\\Scripts\\python.exe\n  version: '3.12'\nSIMD Extensions:\n  baseline:\n  - SSE\n  - SSE2\n  - SSE3\n  found:\n  - SSSE3\n  - SSE41\n  - POPCNT\n  - SSE42\n  - AVX\n  - F16C\n  - FMA3\n  - AVX2\n  - AVX512F\n  - AVX512CD\n  - AVX512_SKX\n  - AVX512_CLX\n  - AVX512_CNL\n  - AVX512_ICL",
+        "version": "2.3.5"
+      },
+      "packages": [
+        [
+          "PyWavelets",
+          "1.9.0"
+        ],
+        [
+          "PyYAML",
+          "6.0.3"
+        ],
+        [
+          "colorama",
+          "0.4.6"
+        ],
+        [
+          "llvmlite",
+          "0.45.1"
+        ],
+        [
+          "nibabel",
+          "5.4.2"
+        ],
+        [
+          "numba",
+          "0.62.1"
+        ],
+        [
+          "numpy",
+          "2.3.5"
+        ],
+        [
+          "packaging",
+          "26.2"
+        ],
+        [
+          "pandas",
+          "3.0.5"
+        ],
+        [
+          "pictologics",
+          "1.0.1"
+        ],
+        [
+          "pillow",
+          "11.3.0"
+        ],
+        [
+          "pip",
+          "26.1.2"
+        ],
+        [
+          "pydicom",
+          "3.0.2"
+        ],
+        [
+          "python-dateutil",
+          "2.9.0.post0"
+        ],
+        [
+          "python-gdcm",
+          "3.2.6"
+        ],
+        [
+          "scipy",
+          "1.18.0"
+        ],
+        [
+          "six",
+          "1.17.0"
+        ],
+        [
+          "tqdm",
+          "4.70.0"
+        ],
+        [
+          "typing_extensions",
+          "4.16.0"
+        ],
+        [
+          "tzdata",
+          "2026.3"
+        ]
+      ],
+      "profile_python": "3.12",
+      "python": "{REPO}\\.venvs\\adapters\\pictologics\\Scripts\\python.exe",
+      "python_version": "3.12.10"
+    },
+    "pyradiomics": {
+      "available": true,
+      "configured_release_version": "3.1.0",
+      "distribution": "pyradiomics",
+      "distribution_version": "3.0.1a1",
+      "environment_freeze_sha256": "b5c0f050cd146c2e28249fc14d47929d837a708dbe505e41a09e03ea743850e6",
+      "environment_metadata_sha256": "e696e9a6d90bb95bb23d904e04e0922a0159c6f0e4046503a763335f70116768",
+      "numpy_config": {
+        "available": true,
+        "show_config": "{\n  \"Compilers\": {\n    \"c\": {\n      \"name\": \"msvc\",\n      \"linker\": \"link\",\n      \"version\": \"19.29.30153\",\n      \"commands\": \"cl\"\n    },\n    \"cython\": {\n      \"name\": \"cython\",\n      \"linker\": \"cython\",\n      \"version\": \"3.0.8\",\n      \"commands\": \"cython\"\n    },\n    \"c++\": {\n      \"name\": \"msvc\",\n      \"linker\": \"link\",\n      \"version\": \"19.29.30153\",\n      \"commands\": \"cl\"\n    }\n  },\n  \"Machine Information\": {\n    \"host\": {\n      \"cpu\": \"x86_64\",\n      \"family\": \"x86_64\",\n      \"endian\": \"little\",\n      \"system\": \"windows\"\n    },\n    \"build\": {\n      \"cpu\": \"x86_64\",\n      \"family\": \"x86_64\",\n      \"endian\": \"little\",\n      \"system\": \"windows\"\n    }\n  },\n  \"Build Dependencies\": {\n    \"blas\": {\n      \"name\": \"openblas64\",\n      \"found\": true,\n      \"version\": \"0.3.23.dev\",\n      \"detection method\": \"pkgconfig\",\n      \"include directory\": \"/c/opt/64/include\",\n      \"lib directory\": \"/c/opt/64/lib\",\n      \"openblas configuration\": \"USE_64BITINT=1 DYNAMIC_ARCH=1 DYNAMIC_OLDER= NO_CBLAS= NO_LAPACK= NO_LAPACKE= NO_AFFINITY=1 USE_OPENMP= SKYLAKEX MAX_THREADS=2\",\n      \"pc file directory\": \"C:/opt/64/lib/pkgconfig\"\n    },\n    \"lapack\": {\n      \"name\": \"dep2270588361616\",\n      \"found\": true,\n      \"version\": \"1.26.4\",\n      \"detection method\": \"internal\",\n      \"include directory\": \"unknown\",\n      \"lib directory\": \"unknown\",\n      \"openblas configuration\": \"unknown\",\n      \"pc file directory\": \"unknown\"\n    }\n  },\n  \"Python Information\": {\n    \"path\": \"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\cibw-run-j442zwj6\\\\cp311-win_amd64\\\\build\\\\venv\\\\Scripts\\\\python.exe\",\n    \"version\": \"3.11\"\n  },\n  \"SIMD Extensions\": {\n    \"baseline\": [\n      \"SSE\",\n      \"SSE2\",\n      \"SSE3\"\n    ],\n    \"found\": [\n      \"SSSE3\",\n      \"SSE41\",\n      \"POPCNT\",\n      \"SSE42\",\n      \"AVX\",\n      \"F16C\",\n      \"FMA3\",\n      \"AVX2\",\n      \"AVX512F\",\n      \"AVX512CD\",\n      \"AVX512_SKX\",\n      \"AVX512_CLX\",\n      \"AVX512_CNL\",\n      \"AVX512_ICL\"\n    ]\n  }\n}",
+        "version": "1.26.4"
+      },
+      "packages": [
+        [
+          "PyWavelets",
+          "1.9.0"
+        ],
+        [
+          "docopt",
+          "0.6.2"
+        ],
+        [
+          "numpy",
+          "1.26.4"
+        ],
+        [
+          "packaging",
+          "26.2"
+        ],
+        [
+          "pip",
+          "26.1.2"
+        ],
+        [
+          "pykwalify",
+          "1.8.0"
+        ],
+        [
+          "pyradiomics",
+          "3.0.1a1"
+        ],
+        [
+          "python-dateutil",
+          "2.9.0.post0"
+        ],
+        [
+          "ruamel.yaml",
+          "0.19.1"
+        ],
+        [
+          "setuptools",
+          "83.0.0"
+        ],
+        [
+          "simpleitk",
+          "2.5.5"
+        ],
+        [
+          "six",
+          "1.17.0"
+        ],
+        [
+          "wheel",
+          "0.47.0"
+        ]
+      ],
+      "profile_python": "3.11",
+      "python": "{REPO}\\.venvs\\adapters\\pyradiomics\\Scripts\\python.exe",
+      "python_version": "3.11.15"
+    },
+    "zrad": {
+      "available": true,
+      "configured_release_version": "26.8.0",
+      "distribution": "z-rad",
+      "distribution_version": "26.8.0",
+      "environment_freeze_sha256": "7c51f2011451bae39bb8d9efbdd33c7c4e8f1a7724c73964fe00296b7abd2478",
+      "environment_metadata_sha256": "e07787c6908b313d4bf6b19103e6cd9b30c06f7b942f3df59633fab1455865b2",
+      "numpy_config": {
+        "available": true,
+        "show_config": "{\n  \"Compilers\": {\n    \"c\": {\n      \"name\": \"msvc\",\n      \"linker\": \"link\",\n      \"version\": \"19.44.35228\",\n      \"commands\": \"cl\"\n    },\n    \"cython\": {\n      \"name\": \"cython\",\n      \"linker\": \"cython\",\n      \"version\": \"3.2.9\",\n      \"commands\": \"cython\"\n    },\n    \"c++\": {\n      \"name\": \"msvc\",\n      \"linker\": \"link\",\n      \"version\": \"19.44.35228\",\n      \"commands\": \"cl\"\n    }\n  },\n  \"Machine Information\": {\n    \"host\": {\n      \"cpu\": \"x86_64\",\n      \"family\": \"x86_64\",\n      \"endian\": \"little\",\n      \"system\": \"windows\"\n    },\n    \"build\": {\n      \"cpu\": \"x86_64\",\n      \"family\": \"x86_64\",\n      \"endian\": \"little\",\n      \"system\": \"windows\"\n    }\n  },\n  \"Build Dependencies\": {\n    \"blas\": {\n      \"name\": \"scipy-openblas\",\n      \"found\": true,\n      \"version\": \"0.3.34.0.0\",\n      \"detection method\": \"pkgconfig\",\n      \"include directory\": \"C:/Users/runneradmin/AppData/Local/Temp/cibw-run-aabpcgf3/cp312-win_amd64/build/venv/Lib/site-packages/scipy_openblas64/include\",\n      \"lib directory\": \"C:/Users/runneradmin/AppData/Local/Temp/cibw-run-aabpcgf3/cp312-win_amd64/build/venv/Lib/site-packages/scipy_openblas64/lib\",\n      \"openblas configuration\": \"OpenBLAS 0.3.34.0.0  USE64BITINT DYNAMIC_ARCH NO_AFFINITY SkylakeX MAX_THREADS=24\",\n      \"pc file directory\": \"D:/a/numpy-release/numpy-release/.openblas\"\n    },\n    \"lapack\": {\n      \"name\": \"scipy-openblas\",\n      \"found\": true,\n      \"version\": \"0.3.34.0.0\",\n      \"detection method\": \"pkgconfig\",\n      \"include directory\": \"C:/Users/runneradmin/AppData/Local/Temp/cibw-run-aabpcgf3/cp312-win_amd64/build/venv/Lib/site-packages/scipy_openblas64/include\",\n      \"lib directory\": \"C:/Users/runneradmin/AppData/Local/Temp/cibw-run-aabpcgf3/cp312-win_amd64/build/venv/Lib/site-packages/scipy_openblas64/lib\",\n      \"openblas configuration\": \"OpenBLAS 0.3.34.0.0  USE64BITINT DYNAMIC_ARCH NO_AFFINITY SkylakeX MAX_THREADS=24\",\n      \"pc file directory\": \"D:/a/numpy-release/numpy-release/.openblas\"\n    }\n  },\n  \"Python Information\": {\n    \"path\": \"C:\\\\Users\\\\runneradmin\\\\AppData\\\\Local\\\\Temp\\\\build-env-03ol50fu\\\\Scripts\\\\python.exe\",\n    \"version\": \"3.12\"\n  },\n  \"SIMD Extensions\": {\n    \"baseline\": [\n      \"X86_V2\"\n    ],\n    \"found\": [\n      \"X86_V3\"\n    ]\n  }\n}",
+        "version": "2.5.2"
+      },
+      "packages": [
+        [
+          "ImageIO",
+          "2.37.4"
+        ],
+        [
+          "PyQt5",
+          "5.15.11"
+        ],
+        [
+          "PyQt5-Qt5",
+          "5.15.2"
+        ],
+        [
+          "PyQt5_sip",
+          "12.19.0"
+        ],
+        [
+          "PyWavelets",
+          "1.9.0"
+        ],
+        [
+          "colorama",
+          "0.4.6"
+        ],
+        [
+          "joblib",
+          "1.5.3"
+        ],
+        [
+          "lazy-loader",
+          "0.5"
+        ],
+        [
+          "networkx",
+          "3.6.1"
+        ],
+        [
+          "numpy",
+          "2.5.2"
+        ],
+        [
+          "opencv-python-headless",
+          "5.0.0.93"
+        ],
+        [
+          "packaging",
+          "26.3"
+        ],
+        [
+          "pillow",
+          "12.3.0"
+        ],
+        [
+          "pip",
+          "26.2.1"
+        ],
+        [
+          "pydicom",
+          "3.0.2"
+        ],
+        [
+          "pyqtgraph",
+          "0.14.0"
+        ],
+        [
+          "scikit-image",
+          "0.26.0"
+        ],
+        [
+          "scipy",
+          "1.18.0"
+        ],
+        [
+          "simpleitk",
+          "2.5.6"
+        ],
+        [
+          "tifffile",
+          "2026.8.16"
+        ],
+        [
+          "z-rad",
+          "26.8.0"
+        ]
+      ],
+      "profile_python": "3.12",
+      "python": "{REPO}\\.venvs\\adapters\\zrad\\Scripts\\python.exe",
+      "python_version": "3.12.10"
+    }
+  },
+  "adapters": [
+    "pictologics",
+    "pyradiomics",
+    "mirp",
+    "medimage",
+    "zrad"
+  ],
+  "aggregation": "3d_merge",
+  "benchmark_machine": {
+    "cpu_count_logical": 16,
+    "cpu_count_physical": 8,
+    "cpu_model": "AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD",
+    "host_profile_id": "windows-amd64-family-26-model-68-accf",
+    "host_profile_sha256": "67554917c0104f18272a246701abb551cb8e626e63c5834a34b36d7197a9980d",
+    "host_settings": {
+      "background_load": "operator_quiescent",
+      "low_power_mode": "off",
+      "operating_system_updates": "deferred_for_complete_machine_run",
+      "power_source": "AC Power",
+      "required_runtime_state": {
+        "low_power_mode": 0,
+        "power_source": "AC Power",
+        "sleep_assertion_during_calculation": true
+      },
+      "result_storage": "local_unsynchronised_disk",
+      "sleep_prevention": "controller_sleep_guard",
+      "thread_policy": "adapter_native_threads"
+    },
+    "machine": "AMD64",
+    "machine_id": "windows-amd64-family-26-model-68-accf",
+    "machine_label": "AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD (16-thread CPU, 31 GiB RAM)",
+    "memory_total_bytes": 33396543488,
+    "platform": "Windows",
+    "platform_release": "11",
+    "python_version": "3.12.10"
+  },
+  "benchmark_sources_sha256": "cab54eb84ca0158151f64aafc7298c60edf4bfc5bdafa1c9bab5f2fd7165cf7c",
+  "bin_width": 32.0,
+  "bins": 32,
+  "capture_values": true,
+  "dataset": "ibsi2_phase3_sts",
+  "dataset_dir": "{REPO}\\data\\benchmark\\ibsi2_phase3",
+  "dataset_hashes_verified": true,
+  "dataset_kind": "real_world",
+  "dataset_manifest_schema_version": 1,
+  "dataset_values_inspected": true,
+  "discretization": "fbn",
+  "drop_first_repeat": false,
+  "endpoint_contract_id": "calculation_only_native_group_3d_merge",
+  "endpoint_contract_path": "{REPO}\\configs\\benchmark\\main.json",
+  "endpoint_contract_sha256": "0c3f632ca1da3dc47af6066a61206df4cb9e63c43fc1cc8ffeab87d58107e319",
+  "guardrail": {
+    "baseline_adapter": "pictologics",
+    "enabled": false,
+    "minimum_slow_observations": 1,
+    "scope_dimensions": [
+      "adapter",
+      "workload",
+      "guardrail_group"
+    ],
+    "skip_ratio": 1000.0,
+    "strictly_larger_only": true,
+    "truncate_on_timeout": true
+  },
+  "initialization_policy": {
+    "calculation_boundary": "prepared_family_inputs_to_radiomic_calculations",
+    "environment": {
+      "PICTOLOGICS_DISABLE_WARMUP": "1",
+      "PYTHONUTF8": "1"
+    },
+    "mask_resegmentation_and_discretization": "outside_measured_region",
+    "medimage_intensity_type": "definite",
+    "mirp_feature_objects_and_result_table": "outside_measured_region",
+    "pictologics_automatic_import_warmup": "disabled_before_package_import",
+    "pictologics_feature_caches": "cleared_before_and_after_each_calculation",
+    "scheduled_jit_warmup": "explicit_adapter_call_outside_measured_region",
+    "zrad_local_intensity_cache": "cleared_before_and_after_each_calculation"
+  },
+  "input_contract": "manifest_harmonized",
+  "intensity_max": null,
+  "intensity_min": null,
+  "keep_going": true,
+  "manifest_sha256": "ec51ec5be43840ddc01a37c404225eaa173509d62d6394ad6025760d200fa44b",
+  "memory_preflight": {
+    "budget_fraction": 0.8,
+    "empirical_scope": [
+      "adapter",
+      "workload",
+      "guardrail_group"
+    ],
+    "enabled": true,
+    "fixed_overhead_bytes": 536870912,
+    "input_multiplier": 18.0,
+    "interpretation": "launch-safety estimate only; never reported as measured memory",
+    "policy_id": "total_memory_static_plus_largest_input",
+    "reserve_bytes": 4294967296,
+    "safety_factor": 1.5,
+    "user_cap_bytes": null
+  },
+  "no_warmup": false,
+  "repeats": 3,
+  "run_id": "pillar3_ibsi2_phase3_main",
+  "runtime_profiles_sha256": "9c010516f004e5db236971b2757cc5c648e309d52815382901f9fda01e9d7ed3",
+  "schema_version": 1,
+  "selected_case_ids": [
+    "STS_019_pet",
+    "STS_042_pet",
+    "STS_002_pet",
+    "STS_003_pet",
+    "STS_008_pet",
+    "STS_024_pet",
+    "STS_041_pet",
+    "STS_035_pet",
+    "STS_012_pet",
+    "STS_015_pet",
+    "STS_018_pet",
+    "STS_050_pet",
+    "STS_025_pet",
+    "STS_010_pet",
+    "STS_029_pet",
+    "STS_023_pet",
+    "STS_028_pet",
+    "STS_038_pet",
+    "STS_014_pet",
+    "STS_026_pet",
+    "STS_033_pet",
+    "STS_032_pet",
+    "STS_034_pet",
+    "STS_031_pet",
+    "STS_022_pet",
+    "STS_025_mri",
+    "STS_001_pet",
+    "STS_051_pet",
+    "STS_039_pet",
+    "STS_005_pet",
+    "STS_043_pet",
+    "STS_016_pet",
+    "STS_036_pet",
+    "STS_030_pet",
+    "STS_047_pet",
+    "STS_040_pet",
+    "STS_044_pet",
+    "STS_006_pet",
+    "STS_011_pet",
+    "STS_048_pet",
+    "STS_037_pet",
+    "STS_021_pet",
+    "STS_027_pet",
+    "STS_049_pet",
+    "STS_009_pet",
+    "STS_007_pet",
+    "STS_004_pet",
+    "STS_008_mri",
+    "STS_042_mri",
+    "STS_045_pet",
+    "STS_017_pet",
+    "STS_046_pet",
+    "STS_020_pet",
+    "STS_024_mri",
+    "STS_002_mri",
+    "STS_015_mri",
+    "STS_013_pet",
+    "STS_041_mri",
+    "STS_018_mri",
+    "STS_032_mri",
+    "STS_051_mri",
+    "STS_035_mri",
+    "STS_047_mri",
+    "STS_012_mri",
+    "STS_019_mri",
+    "STS_043_mri",
+    "STS_026_mri",
+    "STS_003_mri",
+    "STS_038_mri",
+    "STS_019_ct",
+    "STS_025_ct",
+    "STS_004_mri",
+    "STS_008_ct",
+    "STS_050_mri",
+    "STS_042_ct",
+    "STS_010_mri",
+    "STS_002_ct",
+    "STS_006_mri",
+    "STS_028_mri",
+    "STS_003_ct",
+    "STS_048_mri",
+    "STS_024_ct",
+    "STS_023_mri",
+    "STS_012_ct",
+    "STS_041_ct",
+    "STS_035_ct",
+    "STS_040_mri",
+    "STS_032_ct",
+    "STS_034_mri",
+    "STS_015_ct",
+    "STS_050_ct",
+    "STS_049_mri",
+    "STS_018_ct",
+    "STS_033_mri",
+    "STS_005_mri",
+    "STS_029_mri",
+    "STS_017_mri",
+    "STS_001_mri",
+    "STS_036_mri",
+    "STS_051_ct",
+    "STS_044_mri",
+    "STS_010_ct",
+    "STS_045_mri",
+    "STS_014_mri",
+    "STS_043_ct",
+    "STS_022_mri",
+    "STS_039_mri",
+    "STS_026_ct",
+    "STS_047_ct",
+    "STS_006_ct",
+    "STS_046_mri",
+    "STS_031_mri",
+    "STS_048_ct",
+    "STS_029_ct",
+    "STS_028_ct",
+    "STS_016_mri",
+    "STS_023_ct",
+    "STS_038_ct",
+    "STS_014_ct",
+    "STS_001_ct",
+    "STS_033_ct",
+    "STS_021_mri",
+    "STS_036_ct",
+    "STS_005_ct",
+    "STS_034_ct",
+    "STS_040_ct",
+    "STS_011_mri",
+    "STS_031_ct",
+    "STS_044_ct",
+    "STS_013_mri",
+    "STS_004_ct",
+    "STS_007_mri",
+    "STS_027_mri",
+    "STS_022_ct",
+    "STS_037_mri",
+    "STS_030_mri",
+    "STS_039_ct",
+    "STS_016_ct",
+    "STS_030_ct",
+    "STS_009_mri",
+    "STS_045_ct",
+    "STS_017_ct",
+    "STS_011_ct",
+    "STS_046_ct",
+    "STS_007_ct",
+    "STS_037_ct",
+    "STS_021_ct",
+    "STS_027_ct",
+    "STS_049_ct",
+    "STS_009_ct",
+    "STS_013_ct",
+    "STS_020_mri",
+    "STS_020_ct"
+  ],
+  "task_plan_sha256": "0b6bb00aff4665cb96d1a4aa993ed93c4bad2fedef31eeb8c07f8b1ef2346886",
+  "thread_policy": {
+    "logical_cpus": 16,
+    "mode": "adapter_native_threads",
+    "removed_environment": [
+      "OMP_NUM_THREADS",
+      "OPENBLAS_NUM_THREADS",
+      "MKL_NUM_THREADS",
+      "VECLIB_MAXIMUM_THREADS",
+      "NUMEXPR_NUM_THREADS",
+      "NUMBA_NUM_THREADS",
+      "PICTOLOGICS_NUM_THREADS",
+      "ITK_GLOBAL_DEFAULT_NUMBER_OF_THREADS",
+      "BLIS_NUM_THREADS"
+    ],
+    "set_environment": {}
+  },
+  "timeout_seconds": 1800.0,
+  "timing_iterations": 3,
+  "workloads": [
+    "family:group_intensity",
+    "family:group_local_intensity",
+    "family:group_morphology",
+    "family:group_spatial_morphology",
+    "family:group_texture",
+    "family:group_ivh"
+  ]
+}
