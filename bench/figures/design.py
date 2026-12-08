@@ -421,7 +421,8 @@ def _row_grids_and_protocol(subfig, root: Path, inventory: Mapping[str, Any]) ->
         "outside the timer",
         ha="center",
         va="center",
-        bbox={"facecolor": style.WHITE, "edgecolor": "none", "pad": 0.8},
+        # A plain box, wide enough that no hatch line touches a letter.
+        bbox={"facecolor": style.WHITE, "edgecolor": "none", "pad": 2.0},
     )
     timed_x = 1 + 5 * (width + gap)
     ax.add_patch(

@@ -27,6 +27,7 @@ from bench.figures.performance import (
     cells,
     load_records,
     paired_ratios,
+    ratio_alt,
     ratio_dot_plot,
 )
 
@@ -86,9 +87,11 @@ def community_figure(
             "interval. An open marker with ≥ is a lower bound (a package task timed "
             "out), with ≤ an upper bound (a Pictologics task timed out)."
         ),
-        alt_text=(
-            "Dot plot of runtime relative to Pictologics, on a log scale, with one row "
-            "for each package and submitted machine, in five feature-group panels."
+        alt_text=ratio_alt(
+            table,
+            "machine",
+            ("submitted machine", "submitted machines"),
+            subject=f" ({dataset})",
         ),
     )
 
@@ -222,8 +225,9 @@ def pictologics_hardware_figure(
             ),
             alt_text=(
                 "Log-log line charts of Pictologics wall time per call against region "
-                "of interest voxels, one line for each submitted machine, one chart "
-                "for each feature group."
+                "of interest voxels, one for each of "
+                f"{style.counted(len(groups), 'feature group')}, with one line for each "
+                f"of {style.counted(len(machines), 'submitted machine')}."
             ),
         )
 

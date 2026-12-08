@@ -16,6 +16,7 @@ from typing import Any, Iterable, Sequence
 
 import numpy as np
 import pandas as pd
+from matplotlib.colors import to_rgba
 from matplotlib.lines import Line2D
 from matplotlib.ticker import LogFormatterSciNotation, LogLocator, NullFormatter
 from matplotlib.patches import Rectangle
@@ -262,37 +263,44 @@ def _series(
                     zorder=5,
                 )
         spread = complete.explode("times")
+        # Full colour, so that every point keeps 3:1 contrast on white.
         ax.scatter(
             spread[x],
             spread["times"].astype(float),
             marker=adapter_style.marker,
             s=5,
             color=adapter_style.color,
-            alpha=0.6,
             linewidth=0,
             zorder=3,
         )
-        censored = data.loc[data["bound"].notna() & data["median"].isna()]
+        censored = data.loc[_timed_out_cells(data)]
         for row in censored.itertuples():
+            # Hollow: every timeout sits at the same bound, so the markers of
+            # packages that time out at the same size lie on one another.
             ax.scatter(
                 [getattr(row, x)],
                 [row.bound],
                 marker=adapter_style.marker,
-                facecolor=style.WHITE,
+                facecolor="none",
                 edgecolor=adapter_style.color,
                 linewidth=0.9,
                 s=18,
                 zorder=6,
             )
+            # From just above the marker to below the top of the axes, which
+            # is 4 times the highest bound.  Without the default 2 pt trim at
+            # each end, so that the arrow stays long enough to be seen.
             ax.annotate(
                 "",
-                (getattr(row, x), row.bound * 2.2),
-                xytext=(getattr(row, x), row.bound * 1.15),
+                (getattr(row, x), row.bound * 3.2),
+                xytext=(getattr(row, x), row.bound * 1.35),
                 arrowprops={
                     "arrowstyle": "-|>",
                     "color": adapter_style.color,
                     "lw": 0.8,
                     "mutation_scale": 6,
+                    "shrinkA": 0,
+                    "shrinkB": 0,
                 },
                 zorder=6,
             )
@@ -351,9 +359,43 @@ def _grid_axis(ax, data: pd.DataFrame) -> None:
             )
 
 
+def _timed_out_cells(data: pd.DataFrame) -> pd.Series:
+    """Cells drawn as a timeout at its lower bound: a bound and no median.
+
+    The letter of such a cell can be another one: after a timeout, the later
+    repeats of the branch are skipped, so S is the most common outcome.
+    """
+
+    return data["bound"].notna() & data["median"].isna()
+
+
+def _packages_where(data: pd.DataFrame, cells: pd.Series) -> list[str]:
+    """The packages with at least one of these cells, for alt text."""
+
+    return [
+        style.ADAPTER[key].label
+        for key in _adapters_present(data)
+        if (cells & (data["adapter"] == key)).any()
+    ]
+
+
 def _legend_axes(
-    ax, adapters: Sequence[str], codes: Sequence[str], extra: Sequence[str] = ()
+    ax,
+    adapters: Sequence[str],
+    codes: Sequence[str],
+    extra: Sequence[str] = (),
+    *,
+    timeout_letters: bool = False,
+    timeout_markers: bool = False,
 ) -> None:
+    """The package key, and a key of the outcome letters and marks in the figure.
+
+    A runtime figure draws a timeout as an open marker with an arrow at its
+    lower bound (``timeout_markers``), and its strip has no T.  A memory figure
+    has no value for a timeout, so its strip gives the letter T
+    (``timeout_letters``).
+    """
+
     handles = [
         Line2D(
             [],
@@ -372,17 +414,21 @@ def _legend_axes(
     lines = [
         f"{code}  {STATUS_NAME[code]}"
         for code in codes
-        if code in STATUS_NAME and code != "T"
+        if code in STATUS_NAME and (timeout_letters or code != "T")
     ] + list(extra)
-    lines.insert(0, "open marker with arrow: timeout,\n    drawn at its lower bound")
-    ax.text(
-        0.0,
-        0.42,
-        "Outcome strip and marks\n" + "\n".join(lines),
-        transform=ax.transAxes,
-        ha="left",
-        va="top",
-    )
+    if timeout_markers:
+        lines.insert(
+            0, "open marker with arrow: timeout,\n    drawn at its lower bound"
+        )
+    if lines:
+        ax.text(
+            0.0,
+            0.42,
+            "Outcome strip and marks\n" + "\n".join(lines),
+            transform=ax.transAxes,
+            ha="left",
+            va="top",
+        )
 
 
 def _scaling_figure(
@@ -397,7 +443,15 @@ def _scaling_figure(
 ) -> dict[str, Any]:
     groups = _groups_present(summary)
     adapters = _adapters_present(summary)
-    codes = sorted(set(summary["code"]) - {""})
+    # The letters that the strips draw.  A package with only U cells in a panel
+    # gets "not implemented" in words instead, so the key needs no U for it.
+    in_words = (
+        summary["code"]
+        .eq("U")
+        .groupby([summary["group"], summary["adapter"]])
+        .transform("all")
+    )
+    codes = sorted(set(summary.loc[~in_words, "code"]) - {""})
     # Three panels to a row, with the key in the last slot.
     rows = int(np.ceil((len(groups) + 1) / 3))
     with style.figure(style.DOUBLE_COLUMN_MM, 82.5 * rows, font_pt=8.0) as fig:
@@ -420,6 +474,9 @@ def _scaling_figure(
                     fig.add_subplot(grid[2 * row : 2 * row + 2, column]),
                     adapters,
                     codes,
+                    timeout_letters=value != "median",
+                    timeout_markers=value == "median"
+                    and bool(_timed_out_cells(summary).any()),
                 )
                 continue
             strip = fig.add_subplot(grid[2 * row, column])
@@ -450,6 +507,7 @@ def runtime_scaling(
 ) -> dict[str, Any]:
     data = summary.loc[summary["pillar"] == pillar]
     timeout = float(data["timeout"].dropna().max())
+    timed_out = _packages_where(data, _timed_out_cells(data))
     return _scaling_figure(
         data,
         "median",
@@ -467,8 +525,16 @@ def runtime_scaling(
             "is not divided by feature count; group times are not full-extraction times."
         ),
         alt_text=(
-            "Five log-log line charts of wall time per call against region of interest "
-            "voxels for five packages on the whole-anatomy series, one chart per feature group."
+            f"{style.counted(len(_groups_present(data)), 'log-log line chart').capitalize()}"
+            ", one for each feature group, of wall time per call against region of interest "
+            f"voxels for {style.counted(len(_adapters_present(data)), 'package')} on "
+            f"the whole-anatomy series, with a line at the {timeout:,.0f} second limit "
+            "per call."
+            + (
+                f" Calls of {style.listed(timed_out)} time out at some grid sizes."
+                if timed_out
+                else ""
+            )
         ),
     )
 
@@ -478,6 +544,9 @@ def memory_scaling(
 ) -> dict[str, Any]:
     data = summary.loc[summary["pillar"] == pillar].copy()
     budget = float(data["budget_mb"].dropna().max())
+    # The letters that the strips show.
+    stopped = _packages_where(data, data["code"] == "M")
+    skipped = _packages_where(data, data["code"] == "P")
     return _scaling_figure(
         data,
         "memory_mb",
@@ -489,12 +558,28 @@ def memory_scaling(
             "memory in use of the whole adapter process tree during the task, median of "
             "three processes. This is the same measure that the memory stop uses, so it "
             "counts everything that a package needs, including its own input "
-            "preparation. The labelled line is the memory budget; letters give memory "
-            "stops (M) and preflight skips (P)."
+            "preparation. The labelled line is the memory budget. Letters in the strip "
+            "above each panel give the outcomes without a value, such as memory stops "
+            "(M) and preflight skips (P); the key names every letter."
         ),
         alt_text=(
-            "Line charts of peak memory in use against region of interest voxels for "
-            "five packages, with the memory budget as a line."
+            f"{style.counted(len(_groups_present(data)), 'log-log line chart').capitalize()}"
+            ", one for each feature group, of peak memory in use against region of interest "
+            f"voxels for {style.counted(len(_adapters_present(data)), 'package')} on "
+            "the whole-anatomy series, with a line at the memory budget of "
+            f"{budget / 1000:,.1f} gigabytes."
+            + (
+                f" Tasks of {style.listed(stopped)} stop at the memory budget at some "
+                "grid sizes."
+                if stopped
+                else ""
+            )
+            + (
+                f" The memory preflight skips tasks of {style.listed(skipped)} at some "
+                "grid sizes."
+                if skipped
+                else ""
+            )
         ),
     )
 
@@ -666,11 +751,32 @@ def paired_ratios(summary: pd.DataFrame, *, synthetic_size: int = 128) -> pd.Dat
     return pd.DataFrame(rows)
 
 
+def ratio_alt(
+    table: pd.DataFrame, row_field: str, row_name: tuple[str, str], subject: str = ""
+) -> str:
+    """Alt text of a ratio dot plot; *row_name* is singular and plural."""
+
+    groups = [key for key, _ in style.GROUPS if key in set(table["group"])]
+    adapters = [key for key in style.ADAPTER_ORDER if key in set(table["adapter"])]
+    rows = len(set(table[row_field]))
+    ratios = table["ratio"].dropna() if "ratio" in table else pd.Series(dtype=float)
+    return (
+        f"Dot plot of runtime relative to Pictologics{subject} on a log scale, in "
+        f"{style.counted(len(groups), 'feature-group panel')}, with one row for each "
+        f"package and {row_name[0]}: {style.counted(len(adapters), 'package')} and "
+        f"{style.counted(rows, *row_name)}. A marker gives the geometric mean and a "
+        "horizontal line its interval. "
+        f"{style.share(int((ratios > 1).sum()), len(ratios)).capitalize()} markers lie "
+        "above 1, where the package is slower than Pictologics."
+    )
+
+
 def ratio_figure(
     summary: pd.DataFrame, output_dir: Path, *, synthetic_size: int = 128
 ) -> dict[str, Any]:
+    table = paired_ratios(summary, synthetic_size=synthetic_size)
     return ratio_dot_plot(
-        paired_ratios(summary, synthetic_size=synthetic_size),
+        table,
         "dataset",
         output_dir / "figure5_runtime_ratio",
         caption=(
@@ -688,10 +794,7 @@ def ratio_figure(
             "tasks censored, or Pictologics stopped without a time bound). Markers follow "
             "the package key of all figures."
         ),
-        alt_text=(
-            "Dot plot of runtime relative to Pictologics, on a log scale, for four packages, "
-            "five feature groups and up to five data sets, with intervals."
-        ),
+        alt_text=ratio_alt(table, "dataset", ("data set", "data sets")),
     )
 
 
@@ -781,9 +884,10 @@ def ratio_dot_plot(
             ax.set_title(label.replace(" ", "\n", 1), loc="left")
             ax.set_xlabel("Ratio to\nPictologics")
             for boundary in range(1, len(adapters)):
+                # 3.4:1 on white, the least for a graphical object.
                 ax.axhline(
                     len(rows) - boundary * len(datasets) - 0.5,
-                    color="#BDBDBD",
+                    color="#8C8C8C",
                     linewidth=0.6,
                 )
         first = np.atleast_1d(axes)[0]
@@ -818,14 +922,11 @@ def outcome_map(frame: pd.DataFrame, output_dir: Path) -> dict[str, Any]:
     }
     hatches = {"M": "xx", "P": "..", "U": "//", "F": "xx"}
     # The tasks per tile of each pillar, when all its tiles have the same
-    # number. At the ten grid sizes of the release a tile is about 6 mm wide,
-    # too narrow for a fraction such as 16/36: the title then gives the tasks
-    # per tile, and a tile only the number of measured tasks.
+    # number: the panel title gives it.
     per_tile = {}
     for pillar, block in blocks:
         counts = block.groupby(["adapter", "group", "size"]).size()
         per_tile[pillar] = int(counts.iloc[0]) if counts.nunique() == 1 else None
-    uniform = all(count is not None for count in per_tile.values())
     with style.figure(style.DOUBLE_COLUMN_MM, 30 + 4.4 * len(rows), font_pt=8.0) as fig:
         axes = np.atleast_1d(
             fig.subplots(
@@ -835,6 +936,7 @@ def outcome_map(frame: pd.DataFrame, output_dir: Path) -> dict[str, Any]:
                 width_ratios=[len(set(b["size"])) for _, b in blocks],
             )
         )
+        tiles = measured_tiles = partly_tiles = 0
         for ax, (pillar, block) in zip(axes, blocks):
             sizes = sorted(set(block["size"].astype(int)))
             tasks = per_tile[pillar]
@@ -855,38 +957,62 @@ def outcome_map(frame: pd.DataFrame, output_dir: Path) -> dict[str, Any]:
                         .dropna()
                     )
                     code = "measured" if measured == len(part) else codes.mode().iloc[0]
+                    tiles += 1
+                    measured_tiles += code == "measured"
+                    tile = {
+                        "xy": (column + 0.05, y - 0.42),
+                        "width": 0.9,
+                        "height": 0.84,
+                    }
                     ax.add_patch(
                         Rectangle(
-                            (column + 0.05, y - 0.42),
-                            0.9,
-                            0.84,
+                            **tile,
                             facecolor=fills[code],
                             edgecolor=style.INK,
                             linewidth=0.5,
                             hatch=hatches.get(code),
                         )
                     )
-                    if code != "measured":
-                        if measured == 0:
-                            label = code
-                        elif tasks is not None:
-                            label = f"{code} {measured}"
-                        else:
-                            label = f"{code} {measured}/{len(part)}"
-                        ax.text(
-                            column + 0.5,
-                            y,
-                            label,
-                            ha="center",
-                            va="center",
-                            bbox={
-                                "facecolor": style.WHITE,
-                                "edgecolor": "none",
-                                "pad": 0.4,
-                            }
-                            if code in hatches
-                            else None,
+                    if code == "measured":
+                        continue
+                    if code in hatches:
+                        # A plain band as tall as the tile behind the letter, so
+                        # that no hatch line ends next to it, and the outline
+                        # again on top.
+                        ax.add_patch(
+                            Rectangle(
+                                (column + 0.25, y - 0.42),
+                                0.5,
+                                0.84,
+                                facecolor=style.WHITE,
+                                edgecolor="none",
+                                linewidth=0,
+                            )
                         )
+                    if measured:
+                        # Text such as "S 16" is too wide for a tile at ten grid
+                        # sizes: a bar along the bottom gives the measured share.
+                        partly_tiles += 1
+                        ax.add_patch(
+                            Rectangle(
+                                (column + 0.05, y - 0.42),
+                                0.9 * measured / len(part),
+                                0.1,
+                                facecolor=fills["measured"],
+                                edgecolor="none",
+                                linewidth=0,
+                            )
+                        )
+                    if code in hatches or measured:
+                        ax.add_patch(
+                            Rectangle(
+                                **tile,
+                                facecolor="none",
+                                edgecolor=style.INK,
+                                linewidth=0.5,
+                            )
+                        )
+                    ax.text(column + 0.5, y, code, ha="center", va="center")
             ax.set_xlim(0, len(sizes))
             ax.set_xticks(
                 [index + 0.5 for index in range(len(sizes))],
@@ -916,18 +1042,45 @@ def outcome_map(frame: pd.DataFrame, output_dir: Path) -> dict[str, Any]:
             fig,
             output_dir / "figureS7_outcome_map",
             caption=(
-                "Outcome of every package, feature group and grid size; Pillar 1 pools its masks and noise levels. Black: all tasks "
-                "measured. Letters: T timed out, M memory stop, P memory preflight skip, S "
-                "skipped after an earlier stop in the branch, U not implemented, F failed; "
+                "Outcome of every package, feature group and grid size; Pillar 1 pools "
+                "its masks and noise levels. A solid black tile without a letter: all "
+                "tasks measured. Any other tile carries the letter of the most common "
+                "outcome of its unmeasured tasks: T timed out, M memory stop, P memory "
+                "preflight skip, S skipped after an earlier stop in the branch, U not "
+                "implemented, F failed."
                 + (
-                    "a number after a letter gives how many of the tile's tasks were "
-                    "measured, of the tasks per tile in the panel title."
-                    if uniform
-                    else "a fraction gives the measured share when some tasks were "
-                    "measured."
+                    " A black bar along the bottom of a lettered tile gives the share "
+                    "of its tasks that were measured; data_cells.csv gives the counts."
+                    if partly_tiles
+                    else ""
                 )
             ),
-            alt_text="Tile map of benchmark outcomes by package, feature group and grid size.",
+            alt_text=(
+                f"Tile map of outcomes for {style.counted(len(adapters), 'package')} "
+                f"and {style.counted(len(groups), 'feature group')} at "
+                + style.listed(
+                    [
+                        f"{style.counted(len(set(block['size'])), 'grid size')} in "
+                        f"Pillar {pillar[-1]}"
+                        for pillar, block in blocks
+                    ]
+                )
+                + f". {style.share(measured_tiles, tiles).capitalize()} tiles are solid "
+                "black, with all tasks measured"
+                + (
+                    "; the other tiles carry outcome letters"
+                    if measured_tiles < tiles
+                    else ""
+                )
+                + (
+                    f", and {style.counted(partly_tiles, 'tile')} also "
+                    f"show{'s' if partly_tiles == 1 else ''} a bar for the share of "
+                    "tasks measured"
+                    if partly_tiles
+                    else ""
+                )
+                + "."
+            ),
         )
 
 
@@ -1012,12 +1165,13 @@ def _scatter_series(ax, data: pd.DataFrame, adapter: str, x: str, y: str) -> Non
         if "bound" in data
         else data.iloc[0:0]
     )
+    # Hollow, as in Figure 4: the timeouts of one case share their bound.
     ax.scatter(
         censored[x],
         censored["bound"],
         marker=adapter_style.marker,
         s=16,
-        facecolor=style.WHITE,
+        facecolor="none",
         edgecolor=adapter_style.color,
         linewidth=0.8,
         zorder=4,
@@ -1141,7 +1295,13 @@ def mask_effect(summary: pd.DataFrame, output_dir: Path) -> dict[str, Any] | Non
                 "components (Figure S1), and M3 also changes the FBN32 bin width, so a ratio "
                 "is the effect of the defined mask, not of geometry alone."
             ),
-            alt_text="Grid of log-scale line charts of runtime ratios of masks M2, M3 and M4 to mask M1 against grid size, per feature group and package.",
+            alt_text=(
+                "Grid of log-log line charts, one row for each mask and one column for "
+                f"each of {style.counted(len(groups), 'feature group')}, of the runtime "
+                f"of {'masks' if len(masks) > 1 else 'mask'} {style.listed(masks)} "
+                "relative to mask M1 against grid size for "
+                f"{style.counted(len(adapters), 'package')}, with a line at 1."
+            ),
         )
 
 
@@ -1154,6 +1314,7 @@ def patient_runtime(summary: pd.DataFrame, output_dir: Path) -> dict[str, Any] |
     groups = _groups_present(data)
     modalities = [m for m in ("ct", "mri", "pet") if (data["modality"] == m).any()]
     adapters = _adapters_present(data)
+    timed_out = _packages_where(data, _timed_out_cells(data))
     with style.figure(
         style.DOUBLE_COLUMN_MM, 20 + 40 * len(groups), font_pt=8.0
     ) as fig:
@@ -1202,7 +1363,19 @@ def patient_runtime(summary: pd.DataFrame, output_dir: Path) -> dict[str, Any] |
                 "processes. Open markers are timeouts at their lower bound. The points show "
                 "an association across real cases, not a scaling law."
             ),
-            alt_text="Grid of log-log scatter plots of runtime per patient against region of interest voxels, per feature group and modality.",
+            alt_text=(
+                "Grid of log-log scatter plots of wall time per patient against region "
+                f"of interest voxels for {style.counted(len(adapters), 'package')}, with "
+                f"one row for each of {style.counted(len(groups), 'feature group')} and "
+                "one column for each modality: "
+                + style.listed([style.MODALITY_LABEL[key] for key in modalities])
+                + "."
+                + (
+                    f" Open markers show timeouts of {style.listed(timed_out)}."
+                    if timed_out
+                    else ""
+                )
+            ),
         )
 
 
@@ -1318,7 +1491,17 @@ def parallel_work(
                 "are calls shorter than 10 ms, where the CPU clock resolution limits the ratio. "
                 "Only the longer calls set the axis; a short call above it sits at its top edge."
             ),
-            alt_text="Scatter plots of CPU time divided by wall time against region of interest voxels for five feature groups and five packages.",
+            alt_text=(
+                "Scatter plots of CPU time divided by wall time against region of "
+                f"interest voxels, one for each of "
+                f"{style.counted(len(groups), 'feature group')}, for "
+                f"{style.counted(len(adapters), 'package')}, with "
+                + (
+                    f"lines at one core and at all {cores} logical cores."
+                    if cores
+                    else "a line at one core."
+                )
+            ),
         )
 
 
@@ -1333,6 +1516,7 @@ def ratio_by_size(summary: pd.DataFrame, output_dir: Path) -> dict[str, Any] | N
         ["group", "case_id"]
     )
     groups = _groups_present(data)
+    points = above = 0
     with style.figure(
         style.DOUBLE_COLUMN_MM, 60 * _panel_rows(groups), font_pt=8.0
     ) as fig:
@@ -1356,6 +1540,8 @@ def ratio_by_size(summary: pd.DataFrame, output_dir: Path) -> dict[str, Any] | N
                 frame = pd.DataFrame(
                     rows, columns=["R", "ratio", "low", "high"]
                 ).sort_values("R")
+                points += len(frame)
+                above += int((frame["ratio"] > 1).sum())
                 adapter_style = style.ADAPTER[adapter]
                 ax.plot(
                     frame["R"],
@@ -1406,7 +1592,14 @@ def ratio_by_size(summary: pd.DataFrame, output_dir: Path) -> dict[str, Any] | N
                 "(Pillar 2). Markers: the ratio of the two medians of three processes; "
                 "vertical lines: the range of the three repeat-wise ratios."
             ),
-            alt_text="Log-log line charts of runtime relative to Pictologics against region of interest voxels for four packages and five feature groups.",
+            alt_text=(
+                "Log-log line charts of runtime relative to Pictologics against region "
+                "of interest voxels on the whole-anatomy series, one for each of "
+                f"{style.counted(len(groups), 'feature group')}, for "
+                f"{style.counted(len(adapters), 'package')}, with a line at 1 for the "
+                f"same speed. {style.share(above, points).capitalize()} points lie above "
+                "1, where the package is slower than Pictologics."
+            ),
         )
 
 
@@ -1436,26 +1629,34 @@ def fixed_costs(frame: pd.DataFrame, output_dir: Path) -> dict[str, Any] | None:
                 )
                 values = values[values > 0]
                 adapter_style = style.ADAPTER[adapter]
+                # The see-through face shows where points pile up; the
+                # outline in full colour keeps each point at 3:1 on white.
                 ax.scatter(
                     values,
                     y + rng.uniform(-0.22, 0.22, len(values)),
                     marker=adapter_style.marker,
                     s=6,
-                    color=adapter_style.color,
-                    alpha=0.4,
-                    linewidth=0,
+                    facecolor=to_rgba(adapter_style.color, 0.4),
+                    edgecolor=adapter_style.color,
+                    linewidth=0.3,
                 )
                 if len(values):
-                    ax.scatter(
-                        [values.median()],
-                        [y],
-                        marker=adapter_style.marker,
-                        s=34,
-                        facecolor=adapter_style.color,
-                        edgecolor=style.INK,
-                        linewidth=0.6,
-                        zorder=3,
-                    )
+                    # Thousands of tasks merge into a band of the package
+                    # colour: a white ring sets the median apart from it.
+                    for edge, width, zorder in (
+                        (style.WHITE, 2.6, 3),
+                        (style.INK, 0.6, 4),
+                    ):
+                        ax.scatter(
+                            [values.median()],
+                            [y],
+                            marker=adapter_style.marker,
+                            s=34,
+                            facecolor=adapter_style.color,
+                            edgecolor=edge,
+                            linewidth=width,
+                            zorder=zorder,
+                        )
             ax.set_xscale("log")
             _major_log_ticks(ax)
             ax.autoscale_view()
@@ -1475,7 +1676,12 @@ def fixed_costs(frame: pd.DataFrame, output_dir: Path) -> dict[str, Any] | None:
                 "tasks; large markers: the median. These costs are recorded but are not part of "
                 "the calculation time."
             ),
-            alt_text="Three strip plots of worker memory, load time and setup time per package, on log scales.",
+            alt_text=(
+                f"{style.counted(len(panels), 'strip plot').capitalize()}, on log "
+                "scales, of the worker memory before the first call, the load time and "
+                f"the setup time for {style.counted(len(adapters), 'package')}; small "
+                "points are tasks, and a large marker gives each median."
+            ),
         )
 
 

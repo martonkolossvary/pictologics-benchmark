@@ -65,8 +65,8 @@ figures/
 | Figure | File stem | Size (mm) | Data |
 | --- | --- | --- | --- |
 | 1 | `figure1_study_design` | 183 × 236 | Workspace: `workspace_manifest.json`, and the manifests and NIfTI files of `pillar1`, `pillar2_a1` and `ibsi2_phase3` |
-| 2 | `figure2_conformance_outcomes` | 183 × 118 | `ibsi1/report/compliance_summary.csv`, `ibsi2-phase1/report/phase1_strict_3d_summary.csv`, `ibsi2-phase2/report/compliance_phase2_b_summary.csv` |
-| 3 | `figure3_conformance_by_family` | 183 × 205 | `ibsi1/report/compliance_by_family.csv`, `ibsi2-phase1/report/phase1_strict_3d_by_filter.csv`, `ibsi2-phase2/report/compliance_phase2_b_by_configuration.csv` |
+| 2 | `figure2_conformance_outcomes` | 183 × 130 | `ibsi1/report/compliance_summary.csv`, `ibsi2-phase1/report/phase1_strict_3d_summary.csv`, `ibsi2-phase2/report/compliance_phase2_b_summary.csv` |
+| 3 | `figure3_conformance_by_family` | 183 wide; 205 mm, plus one line in each row of a panel with a three-line cell | `ibsi1/report/compliance_by_family.csv`, `ibsi2-phase1/report/phase1_strict_3d_by_filter.csv`, `ibsi2-phase2/report/compliance_phase2_b_by_configuration.csv` |
 | 4 | `figure4_runtime_scaling` | 183 × 165 | Pillar 2 run records |
 | 5 | `figure5_runtime_ratio` | 183 wide; 30 mm plus 5.2 mm for each row | Run records of all three pillars |
 | 6 | `figure6_memory_scaling` | 183 × 165 | Pillar 2 run records |
@@ -95,13 +95,15 @@ The CT window is level 40 HU and width 400 HU. MRI and PET use the 1st to
 - **a.** IBSI 1, 169 standardized checks. **b.** IBSI 2 Phase 1, 24 standardized 3D response maps. **c.** IBSI 2 Phase 2, 161 standardized configuration-B checks.
 - Each bar goes from 0 to 100% of the fixed denominator.
 - The segments are passed, failed (F), not supported (NS) and not evaluated (NE). NE counts missing, non-finite and ambiguous IBSI 1 values.
-- A segment of 12% or more shows its count inside. The text at the bar end gives passed / total and the counts of small segments.
+- A passed segment of 12% or more shows its count inside. The text at the bar end gives passed / total, then the count and letter of each other segment. Thus no text sits on a hatch.
+- A bar fills 80% of its row, so the count inside it keeps 0.5 pt clear of the outline.
 - The row labels give the library name and version.
 
 ### Figure 3: conformance by family
 
 - Three matrices. **a.** IBSI 1, 11 Table 2 families. **b.** Phase 1, seven 3D filter families. **c.** Phase 2, the nine published B configurations.
-- Each cell shows the passed count. A second line gives the failures ("n F") and the unsupported checks ("n NS").
+- Each cell shows the passed count. Below it, the failures ("n F") and the unsupported checks ("n NS") each take a line of their own, because "1 F, 11 NS" on one line is wider than a cell of the 11 IBSI 1 columns.
+- A panel with a three-line cell is one line taller in every row. Thus the figure is 205 mm tall without such a cell and about 223 mm with one in panel a.
 - Each column header gives the family and its denominator, for example "n = 25".
 - In panel c, a dagger marks `5.B`. This configuration averages 2D Gabor responses over three orthogonal planes.
 
@@ -211,7 +213,7 @@ source.
 | File stem | Size (mm) | Content |
 | --- | --- | --- |
 | `figure_conformance_outcomes` | 183 × 52 | The Figure 2 bars for one specification |
-| `figure_conformance_by_family` | 183 × 80 | The Figure 3 matrix for one specification |
+| `figure_conformance_by_family` | 183 × 80, taller with a three-line cell | The Figure 3 matrix for one specification |
 | `figure_error_relative_to_tolerance` | 101.5 × 80 | The Figure S9 strip plot, for Phase 1 and Phase 2 only |
 
 ## Shared style
@@ -223,7 +225,7 @@ choice. No figure sets its own colours, names, fonts or sizes.
 
 - **Font.** Arial. `require_font` stops the build when Arial is missing, so no figure changes its font silently.
 - **Text size.** At least 8 pt at final size. `rc_params` rejects a smaller size. The conformance figures use 8.5 pt. The other figures use 8 pt.
-- **Panel letters.** Bold lowercase letters, 2 pt larger than the body text. No other text is bold.
+- **Panel letters.** Bold lowercase letters, 2 pt larger than the body text. No other text is bold. In Figures 2 and 3 the letter stands on the line of the panel title, 8 pt to its left.
 - **Width.** The style defines 89 mm for one column and 183 mm for two columns. Every manuscript figure uses 183 mm. The height fits the content.
 - **Axes.** Lines of 0.8 pt, no top or right spine, white background.
 - **Log axes.** Most log axes label only powers of ten. A narrow axis also labels 2 and 5, and a grid axis labels the grid edges.
@@ -289,23 +291,23 @@ The timing figures use letters for an outcome without a value:
 | NE | not estimable (Figure 5): the Pictologics task was censored |
 
 No censored task receives a value. The tiles of Figure S7 also have their own
-fill and hatch for each letter. When only some tasks of a tile were measured,
-the tile shows its letter and the number of measured tasks, such as `S 16`. The
-panel title gives the tasks per tile: 36 in Pillar 1 and 3 in Pillar 2. A
-fraction such as 16/36 is too wide for a tile at the ten grid sizes of the
-release. Only when the tiles of a panel hold different numbers of tasks does a
-tile show the fraction.
+fill and hatch for each letter:
+
+- A hatched tile has a plain band, as tall as the tile, behind its letter. Thus no hatch line ends next to the letter.
+- When only some tasks of a tile were measured, a black bar along the bottom of the tile gives the measured share. The letter gives the most common outcome of the other tasks.
+- At the ten grid sizes of the release a tile is about 6 mm wide. Text such as `S 16` or 16/36 is too wide for it, so `data_cells.csv` gives the counts.
+- When all tiles of a panel hold the same number of tasks, the panel title gives it: 36 in Pillar 1 and 3 in Pillar 2.
 
 ### Reference lines and regions
 
 - Reference lines are 0.8 pt solid `#404040`. They never use a library line style.
 - A direct text label names each reference line, except the line at 1 in Figures 5 and S3 and the two lines of Figure S5. In Figure S5 many calls sit on the lines, so the key names them.
-- A label starts below the right end of a horizontal line, or at the top of a vertical line. When `style.save` finds data marks, lines, arrows, a legend or other text under it, it moves the label along its line, to the other side of the line if needed, until the label is clear. If no place along the line is clear, the label is broken into two lines and tried again. If there is still no clear place, the label takes the place with the fewest marks under it and gets a white outline.
+- A label starts below the right end of a horizontal line, or at the top of a vertical line. When `style.save` finds data marks, lines, arrows, a legend or other text under it, it moves the label along its line, to the other side of the line if needed, until the label is clear: 1 pt from every mark, line and text. If no place along the line is clear, the label is broken into two lines and tried again. If there is still no clear place, the label takes the place with the fewest marks under it and gets a white outline.
 - A region is a hatched fill with an outline, never a tint alone. An example is the clinical band in Figure S2.
 
 ### Names
 
-- Groups: Intensity, Morphology, Spatial morphology, Texture, IVH, in this order.
+- Groups: Intensity, Local intensity, Morphology, Spatial morphology, Texture, IVH, in this order.
 - Noise levels: Low noise (12 HU), Reference noise (20 HU), High noise (30 HU).
 - Masks: M1 whole tumour, M2 doughnut, M3 spiculated, M4 multifocal, A1 whole anatomy.
 - Modalities: CT, MRI, PET.
@@ -321,11 +323,13 @@ file. A problem stops the save with an error. The check finds:
 
 1. text smaller than 8 pt;
 2. text that goes more than 1 pixel outside the figure;
-3. text that overlaps other text by more than 1 pixel in both directions.
+3. text that overlaps other text by more than 1 pixel in both directions;
+4. text in a cell, tile, bar or frame that comes closer than 0.5 pt to its border. The box is the smallest rectangle that holds the centre of the text. A plain box behind the text counts as part of the text. The 0.5 pt also covers the rounding of text widths at screen resolution, so text that passes does not touch the border in the 600 dpi PNG;
+5. a data mark with less than 3:1 contrast on the axes background: a line, marker, bar, tile or region. A mark passes when any of its colours (fill, outline, line or hatch) reaches 3:1. Axes that show an image are left out, because their marks lie on the image, and so are colour scales.
 
 The check ignores tick labels outside the axis range, because they are not
 drawn. Apart from the placement of reference-line labels, it does not test
-text against data marks or cells. Look for these problems on the renders.
+text against data marks. Look for these problems on the renders.
 
 [`tests/test_figure_style.py`](../tests/test_figure_style.py) tests the style:
 
@@ -334,11 +338,33 @@ text against data marks or cells. Look for these problems on the renders.
 - each outcome text has a contrast of 4.5:1 or more on its fill;
 - the passed and failed fills differ by 3:1 or more, and so do the failed fill and white;
 - `rc_params` rejects text of 7 pt;
-- `check_figure` finds small text and overlapping text;
+- `check_figure` finds small text, overlapping text, text that runs over the border of its cell, a mark too faint to see and a see-through line. A pale or see-through mark with a full outline passes, and so do marks on an image;
+- `counted`, `listed` and `share` write counts and names as running text;
 - a reference-line label stays at its usual place when that place is clear, moves along its line off markers that cover it, breaks into two lines when no gap is wide enough for one, and gets a white outline when no place is clear;
 - `save` writes the four files, and `accessibility_views` writes the four renders.
 
+[`tests/test_figures_accuracy.py`](../tests/test_figures_accuracy.py) tests the
+conformance captions and alt texts, and that a three-line matrix cell passes
+the checks in eleven columns.
+
 ## Accessibility
+
+The figures follow Oxford University Press, *Making Figures Accessible*
+(version 2, May 2024, journals edition), with one exception. The guide asks
+for text of 12 to 14 pt in FS Me, Source Sans Pro or Open Sans. The figures
+keep Arial at 8 pt or more at final size, as "Text, size and files" sets out.
+The authors chose to keep this rule.
+
+- **Libraries.** Identity never depends on colour alone. Each library has its own marker, line style and hatch. The bars and matrices also name it in the row label.
+- **Greyscale.** Some library colours are almost equal in greyscale, down to 1.05:1. The other cues carry the identity.
+- **Outcomes.** Each outcome has its own tone, pattern and letter code.
+- **Contrast.** Text is black or `#404040`. Each data mark reaches 3:1 on its background, which the automatic check confirms. A see-through point keeps a full-colour outline (Figure S8), and the dividers of Figure 5 are `#8C8C8C` (3.4:1).
+- **Text and patterns.** No text sits on a hatch without a plain box. The NS cells of Figure 3 and the "outside the timer" label of Figure 1g give the box 2 pt of padding, and the hatched S7 tiles have a plain band as tall as the tile. The hatched segments of Figure 2 carry no text.
+- **Text in boxes.** Text stays 0.5 pt inside the border of its cell, tile or bar, which the automatic check confirms.
+- **Marks at one place.** Timeout markers are hollow, so markers at the same bound do not hide each other, and their arrow starts at the marker. The medians of Figure S8 have a white ring, so they stand out from the points under them.
+- **Keys.** A key lists only the marks that its figure draws. The key of Figure 4 explains the timeout marker and its arrow, and the key of Figure 6 the letter T. A strip row with no implemented size says "not implemented" in words, and the key then gives no U for it.
+- **Captions.** A caption names each item by its pattern, letter or number first and its tone second, never by colour alone. For example, the Figure 2 caption names "cross-hatched mid-grey (F), failed".
+- **Alt text.** The sidecar of each figure holds alt text written from the same data as the figure: the chart type, the groups and the main values. It is plain text of at most 100 words and ends with a period. Counts up to ten are words, except next to a larger count of the same kind, as in "1 of 24".
 
 After the build draws all figures, `accessibility_views` writes four renders
 of each PNG into `accessibility/`:
@@ -348,9 +374,3 @@ of each PNG into `accessibility/`:
 
 Use the renders to make sure that each library and each outcome can still be
 named.
-
-- **Libraries.** Identity never depends on colour alone. Each library has its own marker, line style and hatch. The bars and matrices also name it in the row label.
-- **Greyscale.** Some library colours are almost equal in greyscale, down to 1.05:1. The other cues carry the identity.
-- **Outcomes.** Each outcome has its own tone, pattern and letter code.
-- **Captions.** A caption names each series by its marker, line, pattern or letter, never by its colour alone. For example, the Figure 2 caption names "mid-grey cross-hatched segments (F)".
-- **Alt text.** The sidecar of each figure holds its alt text.
