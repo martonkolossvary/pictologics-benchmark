@@ -1,0 +1,32 @@
+{
+  "benchmark_settings": {
+    "background_load": "operator_quiescent",
+    "low_power_mode": "off",
+    "operating_system_updates": "deferred_for_complete_machine_run",
+    "power_source": "AC Power",
+    "result_storage": "local_unsynchronised_disk",
+    "sleep_prevention": "controller_sleep_guard",
+    "thread_policy": "adapter_native_threads"
+  },
+  "cpu_model": "AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD",
+  "expected_hardware": {
+    "cpu_count_logical": 16,
+    "cpu_count_physical": 8,
+    "machine": "AMD64",
+    "memory_total_bytes": 33396543488,
+    "platform": "Windows"
+  },
+  "machine_id": "windows-amd64-family-26-model-68-accf",
+  "machine_label": "AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD (16-thread CPU, 31 GiB RAM)",
+  "notes": [
+    "Measured by reproduce on the first run of this machine.",
+    "The profile holds no serial number, hardware UUID, hostname or account name."
+  ],
+  "profile_id": "windows-amd64-family-26-model-68-accf",
+  "required_runtime_state": {
+    "low_power_mode": 0,
+    "power_source": "AC Power",
+    "sleep_assertion_during_calculation": true
+  },
+  "schema_version": 1
+}
