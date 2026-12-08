@@ -18,12 +18,12 @@ You need:
 
 | Item | Requirement |
 | --- | --- |
-| System | macOS on Apple Silicon, Linux x86_64 or Windows x86_64 |
-| Tools | git and a C compiler: the Xcode Command Line Tools (macOS), `gcc` (Linux) or the Microsoft C++ Build Tools with "Desktop development with C++" (Windows). [docs/platforms.md](docs/platforms.md) gives the install commands. The Pictologics-only run needs only git |
+| System | macOS 13 or later on Apple Silicon; Linux x86_64 with glibc 2.28 or later, for example Ubuntu 20.04, Debian 10 or RHEL 8 or later; or Windows x86_64. The Pictologics-only run also works on macOS 12 and on glibc 2.27 (Ubuntu 18.04) |
+| Tools | git and a C compiler: the Xcode Command Line Tools (macOS), `gcc` (Linux) or the Microsoft C++ Build Tools with "Desktop development with C++" (Windows). On Linux, also `curl` and the Arial font. [docs/platforms.md](docs/platforms.md) gives the install commands. The Pictologics-only run needs no C compiler |
 | To send results (optional) | The GitHub CLI (`gh`), signed in, and a git `user.name` and `user.email`. [docs/submitting_results.md](docs/submitting_results.md#before-the-run) gives the commands |
 | Disk | 10 GiB for the repository folder (6 GiB for the Pictologics-only run), 8 GiB for the results (3 GiB for the quick run) |
 | Memory | 16 GiB or more; with less memory, more large tasks stop at the memory limit. IBSI 2 conformance needs more than 16 GiB; with less, the command reports it and runs the timing benchmark |
-| Time | About 2 hours for the quick run; several days for the full run; about one to two days for the Pictologics-only run |
+| Time | About 2 hours for the quick run; several days for the full run; about 10 hours for the Pictologics-only run on an 8-core desktop computer, longer on a slower computer |
 | Folder | A local folder that is not in a cloud-sync folder (OneDrive, Dropbox, iCloud, Google Drive) |
 
 Install all prerequisites before the first run. Do any restart that an
@@ -165,8 +165,7 @@ The Pictologics-only run works like the full run, with these differences:
 - It times the Pictologics tasks of the full run: the same release, contract,
   cases, feature groups, repeats, time limit, memory budget and skip rules.
   Only the other four libraries are left out.
-- It builds only the Pictologics environment, so it needs git but no C
-  compiler.
+- It builds only the Pictologics environment, so it needs no C compiler.
 - It checks the IBSI 1 and IBSI 2 conformance of Pictologics only.
 - It draws no figures, because the figures compare the libraries.
 - Its default result folder is `~/pictologics-only-results`
@@ -176,9 +175,11 @@ The Pictologics-only run works like the full run, with these differences:
 - At the end, it asks to send the result package, as the full run does. The
   package goes to `submissions/<machine ID>/<date>-pictologics/`.
 
-It takes about one to two days. On a 16-thread desktop computer, the
-Pictologics tasks of pillar 1 took about 13 hours of the full run. Use a new
-clone for each kind of run: a clone keeps its kind of run in
+On an 8-core, 16-thread desktop computer, the Pictologics tasks of the full
+run took 4.5 hours in pillar 1, 0.4 hours in pillar 2 and 4.3 hours in
+pillar 3. With the setup and the conformance checks, the Pictologics-only run
+thus takes about 10 hours on such a computer, and longer on a slower one. Use
+a new clone for each kind of run: a clone keeps its kind of run in
 `.reproduce/settings.json`. Add `--quick` for a short check that is never sent.
 
 In a full run, Pictologics runs between the other libraries. In a

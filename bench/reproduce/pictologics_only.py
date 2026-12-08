@@ -3,10 +3,11 @@
 ``scripts/launch_benchmark.py`` belongs to the release lock and always times the
 five libraries.  This launcher reuses its checks and builds the same controller
 commands with it.  It then changes only what a one-library run must change: the
-library list, the run ID and the progress counters.  The controller, the
-contract, the cases, the repeats, the time limit, the memory budget, the skip
-rules and the folder layout stay those of the full run, so the Pictologics
-times of both runs measure the same tasks.
+library list, the run ID and the progress counters.  Its disk check reserves
+room for the Pictologics results only.  The controller, the contract, the
+cases, the repeats, the time limit, the memory budget, the skip rules and the
+folder layout stay those of the full run, so the Pictologics times of both
+runs measure the same tasks.
 
 Usage (the runner calls it): ``python -m bench.reproduce.pictologics_only
 --result-root DIR --host-profile FILE [--quick] [--execute --confirm CALCULATE]``
@@ -39,6 +40,24 @@ def _value(command: list[str], option: str) -> str:
 
 def _set(command: list[str], option: str, value: str) -> None:
     command[command.index(option) + 1] = value
+
+
+def pictologics_workspace(workspace: dict[str, Any]) -> dict[str, Any]:
+    """The workspace as the launcher's disk check sees a Pictologics-only run.
+
+    The check reserves room for the result of every eligible task of the
+    release.  This run computes only the Pictologics tasks: one for each case,
+    supported feature group and repeat.
+    """
+
+    inventory = workspace["task_inventory"]
+    eligible = (
+        int(inventory["totals"]["case_count"])
+        * len(inventory["supported_families_by_adapter"][PICTOLOGICS])
+        * int(inventory["fresh_process_repeats"])
+    )
+    totals = {**inventory["totals"], "eligible_calculation_tasks": eligible}
+    return {**workspace, "task_inventory": {**inventory, "totals": totals}}
 
 
 def pictologics_commands(
@@ -89,7 +108,7 @@ def main(argv: list[str] | None = None) -> int:
     result_root = Path(args.result_root).expanduser().resolve()
     preflight = launcher._result_preflight(
         root,
-        workspace,
+        pictologics_workspace(workspace),
         result_root=result_root,
         machine_id=machine_id,
         allow_synced_results=False,

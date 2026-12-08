@@ -18,10 +18,10 @@ on:
         type: boolean
         default: false
       quick_run_os:
-        description: "Systems for the quick run"
+        description: "Systems for the quick run (all: macOS, Ubuntu and Windows; both: Ubuntu and Windows)"
         type: choice
-        options: [both, ubuntu-latest, windows-latest]
-        default: both
+        options: [all, both, ubuntu-latest, windows-latest, macos-latest]
+        default: all
       quick_run_pictologics_only:
         description: "Run the quick run with --pictologics-only"
         type: boolean
@@ -110,7 +110,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(inputs.quick_run_os == 'both' && '["ubuntu-latest", "windows-latest"]' || format('["{0}"]', inputs.quick_run_os)) }}
+        os: ${{ fromJSON(inputs.quick_run_os == 'all' && '["macos-latest", "ubuntu-latest", "windows-latest"]' || inputs.quick_run_os == 'both' && '["ubuntu-latest", "windows-latest"]' || format('["{0}"]', inputs.quick_run_os)) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 345
     env:
@@ -127,7 +127,7 @@ jobs:
       - name: Free disk space (Linux)
         if: runner.os == 'Linux'
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
-      - name: Quick run (Linux)
+      - name: Quick run (macOS and Linux)
         if: runner.os != 'Windows'
         # $MODE stays unquoted, so an empty mode adds no argument.
         run: ./reproduce.sh --quick $MODE --yes --no-submit --machine-id ci-${{ runner.os }} --result-root "$RUNNER_TEMP/results"

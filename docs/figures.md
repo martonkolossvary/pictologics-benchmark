@@ -36,7 +36,7 @@ runs the build in its "Draw the figures" stage:
 
 - It writes to `<result-root>/<machine-id>/figures`.
 - A quick run writes to `<result-root>/<machine-id>/quick/figures` and uses `--synthetic-size 64`.
-- When Arial is missing, the stage draws no figure and prints a note.
+- The first stage of the runner checks for Arial. When Arial goes missing during the run, this stage draws no figure and prints a note.
 
 Each run report of `bench.cli report` also draws the timing figures of its
 run. [`bench/report.py`](../bench/report.py) calls the same functions. A
@@ -223,7 +223,7 @@ choice. No figure sets its own colours, names, fonts or sizes.
 
 ### Text, size and files
 
-- **Font.** Arial. `require_font` stops the build when Arial is missing, so no figure changes its font silently.
+- **Font.** Arial. `require_font` stops the build when Arial is missing, so no figure changes its font silently. Before it stops, it makes matplotlib's cached font list again, so that it finds an Arial installed after the list was made.
 - **Text size.** At least 8 pt at final size. `rc_params` rejects a smaller size. The conformance figures use 8.5 pt. The other figures use 8 pt.
 - **Panel letters.** Bold lowercase letters, 2 pt larger than the body text. No other text is bold. In Figures 2 and 3 the letter stands on the line of the panel title, 8 pt to its left.
 - **Width.** The style defines 89 mm for one column and 183 mm for two columns. Every manuscript figure uses 183 mm. The height fits the content.

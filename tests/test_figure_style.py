@@ -3,8 +3,11 @@ from __future__ import annotations
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
 
 import numpy as np
+from matplotlib import font_manager
 from matplotlib.colors import to_rgba
 from matplotlib.patches import Rectangle
 
@@ -41,6 +44,43 @@ def _labelled_line(markers: list[tuple[float, float]], **line) -> tuple:
     )
     touching = int((np.hypot(*(centres - nearest).T) < radius).sum())
     return label, touching
+
+
+class RequireFontTests(unittest.TestCase):
+    """matplotlib's cached font list misses a font installed after it."""
+
+    def setUp(self) -> None:
+        self.manager = font_manager.fontManager
+        self.listed = list(self.manager.ttflist)
+        if not any(entry.name == style.FONT for entry in self.listed):
+            self.skipTest(f"{style.FONT} is not installed")
+        # The search keeps its answers: start and end without them.
+        font_manager.FontManager._findfont_cached.cache_clear()
+        self.addCleanup(font_manager.FontManager._findfont_cached.cache_clear)
+        without = [entry for entry in self.listed if entry.name != style.FONT]
+        patcher = mock.patch.object(self.manager, "ttflist", without)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def new_list(self, entries: list):
+        """Patch the rebuild of the font list to give these fonts."""
+
+        rebuilt = SimpleNamespace(**{**vars(self.manager), "ttflist": entries})
+        return mock.patch.object(
+            font_manager, "_load_fontmanager", return_value=rebuilt
+        )
+
+    def test_a_font_installed_after_the_list_is_found(self) -> None:
+        with self.new_list(self.listed) as load:
+            found = style.require_font()
+        load.assert_called_once_with(try_read_cache=False)
+        self.assertTrue(Path(found).is_file())
+
+    def test_a_missing_font_fails_after_one_new_list(self) -> None:
+        with self.new_list(list(self.manager.ttflist)) as load:
+            with self.assertRaisesRegex(RuntimeError, "require the Arial font"):
+                style.require_font()
+        load.assert_called_once_with(try_read_cache=False)
 
 
 class FigureStyleTests(unittest.TestCase):

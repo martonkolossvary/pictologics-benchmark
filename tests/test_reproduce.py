@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import contextlib
 import json
 import socket
 import subprocess
@@ -16,6 +17,7 @@ from unittest import mock
 from bench import run
 from bench.reproduce import __main__ as reproduce
 from bench.reproduce import host_profile, pictologics_only, stages
+from scripts import launch_benchmark
 from scripts.launch_benchmark import _load_host_profile, build_commands
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -430,8 +432,15 @@ class PictologicsOnlyStageTests(unittest.TestCase):
         skipped = [s.name for s in stages.STAGES if not stages.applies(s, self.full)]
         self.assertEqual(skipped, ["screens"])
 
-    def problems(self, context: stages.Context) -> str:
-        with (
+    def problems(
+        self,
+        context: stages.Context,
+        *,
+        system: str | None = None,
+        arial: bool = True,
+    ) -> str:
+        font = RuntimeError("figures require the Arial font")
+        patches = [
             mock.patch.object(stages, "REPO", self.root),
             mock.patch.object(
                 stages, "native_platform_key", return_value="Linux-x86_64"
@@ -446,7 +455,17 @@ class PictologicsOnlyStageTests(unittest.TestCase):
                 return_value=SimpleNamespace(free=100 * stages.GIB),
             ),
             mock.patch("scripts.launch_benchmark._known_sync_root", return_value=None),
-        ):
+            mock.patch(
+                "bench.figures.style.require_font", side_effect=None if arial else font
+            ),
+        ]
+        if system:
+            patches.append(
+                mock.patch.object(stages.platform, "system", return_value=system)
+            )
+        with contextlib.ExitStack() as stack:
+            for patch in patches:
+                stack.enter_context(patch)
             try:
                 stages.prerequisites(context)
             except stages.StageError as exc:
@@ -459,6 +478,74 @@ class PictologicsOnlyStageTests(unittest.TestCase):
         # Only a passed check claims the machine folder.
         kind = json.loads((self.root / "machine" / stages.RUN_KIND_FILE).read_text())
         self.assertEqual(kind, {"run_kind": "pictologics_only"})
+
+    def test_a_missing_arial_stops_the_first_stage_with_its_install_command(
+        self,
+    ) -> None:
+        # The conformance reports draw figures, so a missing font would stop
+        # the run an hour later, at the conformance stage.
+        linux = self.problems(self.solo, system="Linux", arial=False)
+        self.assertIn("sudo apt install ttf-mscorefonts-installer", linux)
+        for system in ("Darwin", "Windows"):
+            problems = self.problems(self.solo, system=system, arial=False)
+            self.assertIn("install the Arial font", problems)
+        self.assertFalse((self.root / "machine" / stages.RUN_KIND_FILE).exists())
+
+    def test_an_old_system_stops_the_first_stage(self) -> None:
+        # The full run needs newer systems than the Pictologics-only run.
+        for system, old, newer in (
+            ("Darwin", (12, 7), "macOS 13.0"),
+            ("Linux", (2, 27), "glibc 2.28"),
+        ):
+            with mock.patch.object(stages, "_system_version", return_value=old):
+                problems = self.problems(self.full, system=system)
+                self.assertIn(f"this run needs {newer} or later", problems)
+                self.assertEqual(self.problems(self.solo, system=system), "")
+
+    def test_system_versions_are_read_as_major_and_minor(self) -> None:
+        for mac, expected in (("15", (15, 0)), ("14.6.1", (14, 6)), ("", None)):
+            with mock.patch.object(
+                stages.platform, "mac_ver", return_value=(mac, ("", "", ""), "")
+            ):
+                self.assertEqual(stages._system_version("Darwin"), expected)
+        for libc, expected in ((("glibc", "2.39"), (2, 39)), (("", ""), None)):
+            with mock.patch.object(stages.platform, "libc_ver", return_value=libc):
+                self.assertEqual(stages._system_version("Linux"), expected)
+        self.assertIsNone(stages._system_version("Windows"))
+
+    def test_a_long_windows_result_path_stops_the_first_stage(self) -> None:
+        # The launcher checks the same path only when the timing run starts.
+        long = replace(
+            self.solo, result_root=self.root / ("r" * 80), machine_id="m" * 64
+        )
+        problems = self.problems(long, system="Windows")
+        self.assertIn("Windows allows 240 for this benchmark", problems)
+        self.assertIn("settings.json", problems)
+        self.assertEqual(self.problems(self.solo, system="Windows"), "")
+
+    def test_the_first_stage_measures_paths_as_the_launcher_does(self) -> None:
+        workspace = {
+            "datasets": {},
+            "task_inventory": {
+                "fresh_process_repeats": 3,
+                "totals": {"eligible_calculation_tasks": 0},
+            },
+        }
+        for pillar, folder in launch_benchmark.PILLARS:
+            (self.root / folder).mkdir()
+            (self.root / folder / "manifest.json").write_text('{"files": []}')
+            workspace["datasets"][pillar] = {"path": folder}
+        preflight = launch_benchmark._result_preflight(
+            self.root,
+            workspace,
+            result_root=self.root / "results",
+            machine_id="machine-id",
+            allow_synced_results=True,
+        )
+        self.assertEqual(
+            stages.longest_result_path(self.root / "results", "machine-id"),
+            preflight["estimated_max_path_chars"],
+        )
 
     def test_only_the_pictologics_environment_is_built(self) -> None:
         profiles = {"pictologics": "picto-profile", "mirp": "mirp-profile"}
@@ -557,6 +644,32 @@ class PictologicsOnlyLaunchTests(unittest.TestCase):
         workspace = {**self.WORKSPACE, "adapter_order": ["mirp"]}
         with self.assertRaisesRegex(ValueError, "does not schedule Pictologics"):
             pictologics_only.pictologics_commands([], workspace)
+
+    def test_the_disk_check_reserves_room_for_the_pictologics_results_only(
+        self,
+    ) -> None:
+        inventory = {
+            "fresh_process_repeats": 3,
+            "supported_families_by_adapter": {
+                "pictologics": ["intensity", "morphology", "texture"],
+                "mirp": ["intensity", "texture"],
+            },
+            # 30 cases x 5 supported groups of both libraries x 3 repeats.
+            "totals": {"case_count": 30, "eligible_calculation_tasks": 450},
+        }
+        workspace = {**self.WORKSPACE, "task_inventory": inventory}
+        before = json.dumps(workspace, sort_keys=True)
+        solo = pictologics_only.pictologics_workspace(workspace)
+        self.assertEqual(json.dumps(workspace, sort_keys=True), before)
+        # 30 cases x 3 Pictologics groups x 3 repeats; nothing else changes.
+        self.assertEqual(
+            solo["task_inventory"]["totals"],
+            {"case_count": 30, "eligible_calculation_tasks": 270},
+        )
+        self.assertEqual(
+            {**solo["task_inventory"], "totals": inventory["totals"]}, inventory
+        )
+        self.assertEqual({**solo, "task_inventory": inventory}, workspace)
 
 
 class IsolationTests(unittest.TestCase):

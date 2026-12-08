@@ -25,6 +25,17 @@ PYTHON = sys.executable
 WORKSPACE = REPO / "data" / "benchmark"
 PILLARS = ("pillar1_morphology", "pillar2_whole_anatomy", "pillar3_ibsi2_phase3")
 SUPPORTED_PLATFORMS = ("Darwin-arm64", "Linux-x86_64", "Windows-AMD64")
+# The oldest macOS and glibc for which every locked package has a wheel, for
+# the full run and for the Pictologics-only run (docs/platforms.md).
+MINIMUM_VERSIONS = {
+    "Darwin": ("macOS", {False: (13, 0), True: (12, 0)}),
+    "Linux": ("glibc", {False: (2, 28), True: (2, 27)}),
+}
+# The longest file of a run, below the machine folder: a staged input copy of
+# pillar 3.  The launcher checks the same path against its Windows budget.
+LONGEST_RESULT_FILE = Path(
+    "pillar3_ibsi2_phase3", "inputs", "ff", "f" * 64, "STS_051_pet_ivh_fbn1000.nii.gz"
+)
 GIB = 1024**3
 # A Pictologics-only run times this one library on the tasks of the full run,
 # to compare hardware.  Its default result folder differs from the full run's,
@@ -226,6 +237,91 @@ def _compiler_problems(system: str) -> list[str]:
     return []
 
 
+def _system_version(system: str) -> tuple[int, int] | None:
+    """The macOS version, or the glibc version on Linux; None when unknown."""
+
+    if system == "Darwin":
+        text = platform.mac_ver()[0]
+    elif system == "Linux":
+        library, text = platform.libc_ver()
+        if library != "glibc":
+            return None
+    else:
+        return None
+    try:
+        parts = [int(part) for part in text.split(".")[:2]]
+    except ValueError:
+        return None
+    major, minor = (parts + [0])[:2]
+    return major, minor
+
+
+def _version_problems(system: str, pictologics_only: bool) -> list[str]:
+    """An older system would build packages from source, and fail midway."""
+
+    if system not in MINIMUM_VERSIONS:
+        return []
+    name, minimums = MINIMUM_VERSIONS[system]
+    minimum, found = minimums[pictologics_only], _system_version(system)
+    if found is None or found >= minimum:
+        return []
+    return [
+        f"this computer has {name} {found[0]}.{found[1]}; this run needs "
+        f"{name} {minimum[0]}.{minimum[1]} or later"
+    ]
+
+
+def _arial_hint(system: str) -> str:
+    if system == "Linux":
+        return (
+            "install the Arial font, for example: "
+            "sudo apt install ttf-mscorefonts-installer"
+        )
+    return "install the Arial font"
+
+
+def _font_problems(system: str) -> list[str]:
+    """The conformance reports and the run reports draw figures, in Arial."""
+
+    from bench.figures.style import require_font
+
+    try:
+        require_font()
+    except RuntimeError:
+        return [_arial_hint(system)]
+    return []
+
+
+def longest_result_path(result_root: Path, machine_id: str) -> int:
+    """The length of the longest result path, as the launcher estimates it."""
+
+    return len(
+        str(result_root.expanduser().resolve() / machine_id / LONGEST_RESULT_FILE)
+    )
+
+
+def _path_problems(context: Context, system: str) -> list[str]:
+    """On Windows, the longest result path must fit the launcher's budget.
+
+    The launcher checks it only when the timing run starts, an hour into the
+    run; this check finds a long result folder or machine ID at the start.
+    """
+
+    from scripts.launch_benchmark import WINDOWS_PATH_BUDGET
+
+    if system != "Windows":
+        return []
+    length = longest_result_path(context.result_root, context.machine_id)
+    if length <= WINDOWS_PATH_BUDGET:
+        return []
+    return [
+        f"the longest result path would have {length} characters; Windows allows "
+        f"{WINDOWS_PATH_BUDGET} for this benchmark. Delete "
+        f"{REPO / '.reproduce' / 'settings.json'}, then run the command again "
+        "and choose a shorter result folder or machine ID"
+    ]
+
+
 def prerequisites(context: Context) -> None:
     from scripts.launch_benchmark import _known_sync_root
 
@@ -242,6 +338,9 @@ def prerequisites(context: Context) -> None:
     # Only PyRadiomics builds from source code; Pictologics installs from wheels.
     if not context.pictologics_only:
         problems += _compiler_problems(system)
+    problems += _version_problems(system, context.pictologics_only)
+    problems += _font_problems(system)
+    problems += _path_problems(context, system)
     if system == "Windows" and len(str(REPO)) > 80:
         problems.append(
             f"move this folder to a shorter path (at most 80 characters): {REPO}"
@@ -490,11 +589,8 @@ def figures(context: Context) -> bool:
     try:
         require_font()
     except RuntimeError:
-        hint = (
-            "sudo apt install ttf-mscorefonts-installer"
-            if platform.system() == "Linux"
-            else "install the Arial font"
-        )
+        # The first stage checks Arial; it can still go missing during a run.
+        hint = _arial_hint(platform.system())
         context.notes.append(f"Figures skipped: Arial is missing ({hint}).")
         return False
     try:
