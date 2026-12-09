@@ -8,6 +8,10 @@ value() { sed -n "s/^$1=//p" reproducibility/toolchain.txt; }
 # A private, pinned uv in .tools/ leaves any other uv on this computer alone.
 UV="$PWD/.tools/uv"
 if [[ ! -x "$UV" || "$("$UV" --version | cut -d' ' -f2)" != "$(value uv)" ]]; then
+    if ! command -v curl >/dev/null; then
+        echo "Install curl first, for example: sudo apt install curl" >&2
+        exit 1
+    fi
     echo "Installing uv $(value uv) into .tools/"
     curl -LsSf "https://astral.sh/uv/$(value uv)/install.sh" |
         env UV_UNMANAGED_INSTALL="$PWD/.tools" sh

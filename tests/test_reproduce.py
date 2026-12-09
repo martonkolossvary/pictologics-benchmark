@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import contextlib
 import json
 import socket
 import subprocess
@@ -14,8 +15,10 @@ from types import SimpleNamespace
 from unittest import mock
 
 from bench import run
+from bench.host_state import runtime_state_errors
 from bench.reproduce import __main__ as reproduce
 from bench.reproduce import host_profile, pictologics_only, stages
+from scripts import launch_benchmark
 from scripts.launch_benchmark import _load_host_profile, build_commands
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -44,6 +47,75 @@ class HostProfileTests(unittest.TestCase):
         suggested = host_profile.suggested_machine_id()
         self.assertRegex(suggested, r"^[a-z0-9][a-z0-9-]{0,63}$")
         self.assertNotIn(socket.gethostname().lower(), suggested)
+
+    def test_pmset_tells_whether_a_mac_has_a_low_power_setting(self) -> None:
+        for stdout, expected in (
+            ("AC Power:\n Sleep On Power Button 1\n lowpowermode 0\n", True),
+            ("Battery Power:\n powermode 1\nAC Power:\n powermode 0\n", True),
+            # As on the macOS virtual machines of GitHub.
+            ("AC Power:\n Sleep On Power Button 1\n sleep 0\n", False),
+        ):
+            with mock.patch.object(
+                host_profile.subprocess,
+                "run",
+                return_value=SimpleNamespace(returncode=0, stdout=stdout),
+            ):
+                self.assertIs(host_profile.mac_has_low_power_setting(), expected)
+        for failure in (
+            {"return_value": SimpleNamespace(returncode=1, stdout="")},
+            {"side_effect": OSError("no pmset")},
+        ):
+            with mock.patch.object(host_profile.subprocess, "run", **failure):
+                self.assertIsNone(host_profile.mac_has_low_power_setting())
+
+    def test_a_mac_without_a_low_power_setting_is_not_asked_for_one(self) -> None:
+        # It cannot turn the setting on, as Linux without power profiles.
+        for system, has_setting, required in (
+            ("Darwin", False, None),
+            ("Darwin", True, 0),
+            ("Darwin", None, 0),  # pmset failed: the check stays.
+            ("Linux", False, 0),
+        ):
+            with (
+                mock.patch.object(host_profile.platform, "system", return_value=system),
+                mock.patch.object(
+                    host_profile, "mac_has_low_power_setting", return_value=has_setting
+                ),
+                mock.patch.object(host_profile, "can_prevent_sleep", return_value=True),
+            ):
+                state = host_profile.required_runtime_state()
+            self.assertEqual(state["low_power_mode"], required, (system, has_setting))
+            self.assertEqual(state["power_source"], "AC Power")
+            self.assertIs(state["sleep_assertion_during_calculation"], True)
+
+    def test_the_runs_skip_only_the_check_that_the_profile_leaves_out(self) -> None:
+        # The launcher and the controller compare the power state with the
+        # profile through runtime_state_errors.
+        with (
+            tempfile.TemporaryDirectory() as temporary,
+            mock.patch.object(host_profile.platform, "system", return_value="Darwin"),
+            mock.patch.object(
+                host_profile, "mac_has_low_power_setting", return_value=False
+            ),
+            mock.patch.object(host_profile, "cpu_model", return_value="Apple M1"),
+        ):
+            path = Path(temporary) / "host_profile.json"
+            host_profile.write_host_profile(path, "macos-apple-m1-ab12")
+            payload = _load_host_profile(path)["payload"]
+        required = payload["required_runtime_state"]
+        self.assertIsNone(required["low_power_mode"])
+        self.assertIn("pmset lists no low-power setting", " ".join(payload["notes"]))
+        observed = {
+            "power_source": "AC Power",
+            "low_power_mode": None,
+            "sleep_assertion": True,
+        }
+        self.assertEqual(
+            runtime_state_errors(required, observed, require_sleep_assertion=True), []
+        )
+        battery = {**observed, "power_source": "Battery Power"}
+        (error,) = runtime_state_errors(required, battery, require_sleep_assertion=True)
+        self.assertIn("power source must be 'AC Power'", error)
 
 
 class SettingsAndMarkerTests(unittest.TestCase):
@@ -430,8 +502,15 @@ class PictologicsOnlyStageTests(unittest.TestCase):
         skipped = [s.name for s in stages.STAGES if not stages.applies(s, self.full)]
         self.assertEqual(skipped, ["screens"])
 
-    def problems(self, context: stages.Context) -> str:
-        with (
+    def problems(
+        self,
+        context: stages.Context,
+        *,
+        system: str | None = None,
+        arial: bool = True,
+    ) -> str:
+        font = RuntimeError("figures require the Arial font")
+        patches = [
             mock.patch.object(stages, "REPO", self.root),
             mock.patch.object(
                 stages, "native_platform_key", return_value="Linux-x86_64"
@@ -446,7 +525,17 @@ class PictologicsOnlyStageTests(unittest.TestCase):
                 return_value=SimpleNamespace(free=100 * stages.GIB),
             ),
             mock.patch("scripts.launch_benchmark._known_sync_root", return_value=None),
-        ):
+            mock.patch(
+                "bench.figures.style.require_font", side_effect=None if arial else font
+            ),
+        ]
+        if system:
+            patches.append(
+                mock.patch.object(stages.platform, "system", return_value=system)
+            )
+        with contextlib.ExitStack() as stack:
+            for patch in patches:
+                stack.enter_context(patch)
             try:
                 stages.prerequisites(context)
             except stages.StageError as exc:
@@ -459,6 +548,91 @@ class PictologicsOnlyStageTests(unittest.TestCase):
         # Only a passed check claims the machine folder.
         kind = json.loads((self.root / "machine" / stages.RUN_KIND_FILE).read_text())
         self.assertEqual(kind, {"run_kind": "pictologics_only"})
+
+    def test_a_missing_arial_stops_the_first_stage_with_its_install_command(
+        self,
+    ) -> None:
+        # The conformance reports draw figures, so a missing font would stop
+        # the run an hour later, at the conformance stage.
+        linux = self.problems(self.solo, system="Linux", arial=False)
+        self.assertIn("sudo apt install ttf-mscorefonts-installer", linux)
+        for system in ("Darwin", "Windows"):
+            problems = self.problems(self.solo, system=system, arial=False)
+            self.assertIn("install the Arial font", problems)
+        self.assertFalse((self.root / "machine" / stages.RUN_KIND_FILE).exists())
+
+    def test_an_old_system_stops_the_first_stage(self) -> None:
+        # The full run needs newer systems than the Pictologics-only run.
+        for system, old, newer in (
+            ("Darwin", (12, 7), "macOS 13.0"),
+            ("Linux", (2, 27), "glibc 2.28"),
+        ):
+            with mock.patch.object(stages, "_system_version", return_value=old):
+                problems = self.problems(self.full, system=system)
+                self.assertIn(f"this run needs {newer} or later", problems)
+                self.assertEqual(self.problems(self.solo, system=system), "")
+
+    def test_system_versions_are_read_as_major_and_minor(self) -> None:
+        for mac, expected in (("15", (15, 0)), ("14.6.1", (14, 6)), ("", None)):
+            with mock.patch.object(
+                stages.platform, "mac_ver", return_value=(mac, ("", "", ""), "")
+            ):
+                self.assertEqual(stages._system_version("Darwin"), expected)
+        for libc, expected in ((("glibc", "2.39"), (2, 39)), (("", ""), None)):
+            with mock.patch.object(stages.platform, "libc_ver", return_value=libc):
+                self.assertEqual(stages._system_version("Linux"), expected)
+        self.assertIsNone(stages._system_version("Windows"))
+
+    def test_a_long_windows_result_path_stops_the_first_stage(self) -> None:
+        # The launcher checks the same path only when the timing run starts.
+        long = replace(
+            self.solo, result_root=self.root / ("r" * 80), machine_id="m" * 64
+        )
+        problems = self.problems(long, system="Windows")
+        self.assertIn("Windows allows 240 for this benchmark", problems)
+        self.assertIn("settings.json", problems)
+        self.assertEqual(self.problems(self.solo, system="Windows"), "")
+
+    def test_the_first_stage_measures_paths_as_the_launcher_does(self) -> None:
+        workspace = {
+            "datasets": {},
+            "task_inventory": {
+                "fresh_process_repeats": 3,
+                "totals": {"eligible_calculation_tasks": 0},
+            },
+        }
+        for pillar, folder in launch_benchmark.PILLARS:
+            (self.root / folder).mkdir()
+            (self.root / folder / "manifest.json").write_text('{"files": []}')
+            workspace["datasets"][pillar] = {"path": folder}
+        preflight = launch_benchmark._result_preflight(
+            self.root,
+            workspace,
+            result_root=self.root / "results",
+            machine_id="machine-id",
+            allow_synced_results=True,
+        )
+        self.assertEqual(
+            stages.longest_result_path(self.root / "results" / "machine-id"),
+            preflight["estimated_max_path_chars"],
+        )
+
+    def test_quick_runs_and_screens_are_measured_in_their_own_folders(
+        self,
+    ) -> None:
+        # The launcher puts a quick run in quick/ and the screens in screen/
+        # and screen_one_library_thread/; its own estimate leaves them out.
+        main = stages.longest_result_path(self.full.machine_root)
+        with mock.patch("scripts.launch_benchmark.WINDOWS_PATH_BUDGET", main):
+            self.assertEqual(stages._path_problems(self.full, "Windows"), [])
+            for deeper, folder in (
+                (replace(self.full, quick=True), "quick"),
+                (replace(self.full, screens=True), "screen_one_library_thread"),
+            ):
+                (problem,) = stages._path_problems(deeper, "Windows")
+                length = main + len(folder) + 1
+                self.assertIn(f"would have {length} characters", problem)
+            self.assertEqual(stages._path_problems(deeper, "Linux"), [])
 
     def test_only_the_pictologics_environment_is_built(self) -> None:
         profiles = {"pictologics": "picto-profile", "mirp": "mirp-profile"}
@@ -557,6 +731,32 @@ class PictologicsOnlyLaunchTests(unittest.TestCase):
         workspace = {**self.WORKSPACE, "adapter_order": ["mirp"]}
         with self.assertRaisesRegex(ValueError, "does not schedule Pictologics"):
             pictologics_only.pictologics_commands([], workspace)
+
+    def test_the_disk_check_reserves_room_for_the_pictologics_results_only(
+        self,
+    ) -> None:
+        inventory = {
+            "fresh_process_repeats": 3,
+            "supported_families_by_adapter": {
+                "pictologics": ["intensity", "morphology", "texture"],
+                "mirp": ["intensity", "texture"],
+            },
+            # 30 cases x 5 supported groups of both libraries x 3 repeats.
+            "totals": {"case_count": 30, "eligible_calculation_tasks": 450},
+        }
+        workspace = {**self.WORKSPACE, "task_inventory": inventory}
+        before = json.dumps(workspace, sort_keys=True)
+        solo = pictologics_only.pictologics_workspace(workspace)
+        self.assertEqual(json.dumps(workspace, sort_keys=True), before)
+        # 30 cases x 3 Pictologics groups x 3 repeats; nothing else changes.
+        self.assertEqual(
+            solo["task_inventory"]["totals"],
+            {"case_count": 30, "eligible_calculation_tasks": 270},
+        )
+        self.assertEqual(
+            {**solo["task_inventory"], "totals": inventory["totals"]}, inventory
+        )
+        self.assertEqual({**solo, "task_inventory": inventory}, workspace)
 
 
 class IsolationTests(unittest.TestCase):

@@ -1,11 +1,15 @@
 from __future__ import annotations
 
+import contextlib
 import gzip
 import hashlib
 import json
+import re
 import shutil
 import socket
 import sqlite3
+import subprocess
+import sys
 import tempfile
 from contextlib import closing
 import unittest
@@ -14,9 +18,11 @@ from types import SimpleNamespace
 from unittest import mock
 
 from bench.env import native_platform_key
+from bench.reproduce import stages
 from bench.reproduce.host_profile import write_host_profile
 from bench.submission import package, submit, validate
 
+ROOT = Path(__file__).resolve().parents[1]
 LOCK_FILE = (
     f"reproducibility/environment-locks/{native_platform_key().lower()}/fake.txt"
 )
@@ -483,6 +489,139 @@ class PictologicsOnlyPackageTests(unittest.TestCase):
 
         problems = "\n".join(validate.validate(self.repo, folder))
         self.assertIn("pillar1_morphology: 2 tasks; the release schedules 4", problems)
+
+    @contextlib.contextmanager
+    def github(self, login: str = "someone"):
+        """Stand in for gh and git, and record what the send asks of them."""
+
+        calls: dict = {"gh": [], "git": [], "copied": []}
+
+        def gh(*arguments: str) -> str:
+            calls["gh"].append(arguments)
+            if arguments[:2] == ("api", "user"):
+                return login
+            if arguments[:2] == ("pr", "create"):
+                return "https://github.com/owner/benchmark/pull/7"
+            return ""
+
+        def git(*arguments: str, cwd: Path) -> None:
+            calls["git"].append(arguments)
+            if arguments[0] == "add":
+                calls["copied"] = sorted(
+                    path.relative_to(cwd).as_posix()
+                    for path in (cwd / "submissions").rglob("submission.json")
+                )
+
+        with (
+            mock.patch.object(submit, "repository", return_value="owner/benchmark"),
+            mock.patch.object(submit.shutil, "which", return_value="gh"),
+            mock.patch.object(
+                submit.subprocess, "run", return_value=SimpleNamespace(returncode=0)
+            ),
+            mock.patch.object(submit, "_gh", side_effect=gh),
+            mock.patch.object(submit, "_git", side_effect=git),
+        ):
+            yield calls
+
+    def test_a_pictologics_only_package_is_sent_to_its_own_folder_and_branch(
+        self,
+    ) -> None:
+        machine_root = self.run_folder(("pictologics", "pictologics"))
+        folder = package.build_package(
+            machine_root, self.result_root, scope="pictologics"
+        )
+        date = folder.name[:10]
+
+        with self.github() as calls:
+            url = submit.submit(folder)
+
+        self.assertEqual(url, "https://github.com/owner/benchmark/pull/7")
+        self.assertIn(("repo", "fork", "owner/benchmark", "--clone=false"), calls["gh"])
+        self.assertIn(
+            ("checkout", "-b", f"results-machine-a-{date}-pictologics"), calls["git"]
+        )
+        self.assertEqual(
+            calls["copied"],
+            [f"submissions/machine-a/{date}-pictologics/submission.json"],
+        )
+        self.assertIn(
+            ("commit", "-m", "Add Pictologics-only benchmark results from machine-a"),
+            calls["git"],
+        )
+        (create,) = [call for call in calls["gh"] if call[:2] == ("pr", "create")]
+        self.assertEqual(
+            create[create.index("--title") + 1],
+            f"Pictologics-only benchmark results from machine-a ({date})",
+        )
+
+    def test_the_runner_packages_checks_and_sends_a_pictologics_only_run(
+        self,
+    ) -> None:
+        self.run_folder(("pictologics", "pictologics"))
+        context = stages.Context(
+            result_root=self.result_root,
+            machine_id="machine-a",
+            quick=False,
+            screens=False,
+            yes=True,
+            submit=True,
+            pictologics_only=True,
+        )
+
+        with mock.patch.object(stages, "REPO", self.repo):
+            stages.package(context)
+            with self.github() as calls:
+                stages.submission(context)
+
+        (folder,) = (
+            self.result_root / "machine-a" / "submissions" / "machine-a"
+        ).iterdir()
+        self.assertRegex(folder.name, r"^\d{4}-\d{2}-\d{2}-pictologics$")
+        self.assertEqual(
+            context.notes,
+            [
+                f"Result package: {folder}",
+                "Pull request: https://github.com/owner/benchmark/pull/7",
+            ],
+        )
+        self.assertEqual(
+            calls["copied"],
+            [f"submissions/machine-a/{folder.name}/submission.json"],
+        )
+
+    def test_the_submission_check_takes_both_kinds_of_package_folder(self) -> None:
+        # The check lets a pull request change only package folders.
+        workflow = (ROOT / ".github" / "workflows" / "submission.yml").read_text(
+            encoding="utf-8"
+        )
+        allowed = re.compile(re.search(r"grep -Ev '([^']+)'", workflow).group(1))
+        for scope in package.SCOPES:
+            name = package.package_name("2026-12-08", scope)
+            self.assertRegex(name, validate.FOLDER)
+            path = f"submissions/machine-a/{name}/submission.json"
+            self.assertIsNotNone(allowed.match(path), path)
+        for path in (
+            "README.md",
+            "submissions/machine-a/2026-12-08-mirp/submission.json",
+            "submissions/machine-a/notes.txt",
+        ):
+            self.assertIsNone(allowed.match(path), path)
+
+    def test_the_submission_check_runs_the_validator_alone(self) -> None:
+        # GitHub runs validate.py from the main branch, with only the standard
+        # library: python -I bench/submission/validate.py <repo> <package>.
+        machine_root = self.run_folder(("pictologics", "pictologics"))
+        folder = package.build_package(
+            machine_root, self.result_root, scope="pictologics"
+        )
+        script = ROOT / "bench" / "submission" / "validate.py"
+        result = subprocess.run(
+            [sys.executable, "-I", str(script), str(self.repo), str(folder)],
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("The package is complete and consistent.", result.stdout)
 
 
 if __name__ == "__main__":

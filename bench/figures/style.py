@@ -176,8 +176,24 @@ def contrast_ratio(first: str, second: str) -> float:
 
 
 def require_font() -> str:
-    """Return the Arial font file; fail instead of falling back silently."""
+    """Return the Arial font file; fail instead of falling back silently.
 
+    matplotlib lists the fonts of the computer once, in a cache file, and does
+    not see a font installed later.  A miss therefore lists the fonts again
+    before it fails, so that Arial installed after a failed run is found.
+    """
+
+    try:
+        return font_manager.findfont(FONT, fallback_to_default=False)
+    except ValueError:
+        pass
+    # matplotlib rebuilds its list in this way when a listed font file has
+    # gone.  The new list also replaces the cache file for later processes.
+    vars(font_manager.fontManager).update(
+        vars(font_manager._load_fontmanager(try_read_cache=False))
+    )
+    # The search keeps its earlier answers, failures too.
+    font_manager.FontManager._findfont_cached.cache_clear()
     try:
         return font_manager.findfont(FONT, fallback_to_default=False)
     except ValueError as exc:

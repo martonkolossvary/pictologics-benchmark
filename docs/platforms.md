@@ -20,13 +20,28 @@ The first stage of the runner checks this computer. It lists every problem that 
 
 | Item | macOS | Linux | Windows |
 | --- | --- | --- | --- |
+| System version | macOS 13 or later; 12 or later for the Pictologics-only run | glibc 2.28 or later, for example Ubuntu 20.04, Debian 10 or RHEL 8; glibc 2.27 (Ubuntu 18.04) or later for the Pictologics-only run | not checked |
 | git | required; the Xcode Command Line Tools include it | required, for example `sudo apt install git` | required, for example `winget install --id Git.Git -e` |
 | C compiler | Xcode Command Line Tools: `xcode-select --install` | `cc` or `gcc`, for example `sudo apt install build-essential` | Microsoft C++ Build Tools, with "Desktop development with C++" (see below) |
+| curl | included | required, for example `sudo apt install curl` | not needed |
+| Arial font | included | required, for example `sudo apt install ttf-mscorefonts-installer` (see [Fonts for the figures](#fonts-for-the-figures)) | included |
 | Repository path | any length | any length | at most 80 characters |
+| Result path | any length | any length | at most 240 characters for the longest result file |
 
-PyRadiomics installs from its source code at a git commit. For this reason, every platform needs git and a C compiler. On macOS and Linux, `reproduce.sh` uses `curl` to download uv.
+PyRadiomics installs from its source code at a git commit. For this reason, the full run needs git and a C compiler on every platform. On macOS and Linux, `reproduce.sh` uses `curl` to download uv. It stops with an install hint when `curl` is missing, before the first stage.
 
-The Pictologics-only run (`--pictologics-only`) builds only the Pictologics environment, which installs from wheels. It needs git but no C compiler, and its repository folder needs 6 GiB.
+The Pictologics-only run (`--pictologics-only`) builds only the Pictologics environment, which installs from wheels. It needs no C compiler, and its repository folder needs 6 GiB. It needs git, `curl` and Arial as the full run does.
+
+### Oldest system versions
+
+The wheels in the environment locks set the oldest system version. On an older system, uv would build a package from its source code, and the build could fail midway. The first stage reads the macOS version (`platform.mac_ver`) or the glibc version (`platform.libc_ver`), and it stops on an older system (`MINIMUM_VERSIONS` in [`bench/reproduce/stages.py`](../bench/reproduce/stages.py)):
+
+| Run | macOS | glibc | Packages that set the limits |
+| --- | --- | --- | --- |
+| Full run | 13 | 2.28 | `opencv-python-headless` (macOS) and `xgboost` (glibc) |
+| Pictologics-only run | 12 | 2.27 | `scipy` (macOS), and `numpy`, `scipy`, `pywavelets` and `python-gdcm` (glibc) |
+
+On a Linux without glibc, for example Alpine, the first stage does not check the version. When the environment locks change, check these limits again.
 
 On Windows, this command installs the Build Tools with the C++ workload:
 
@@ -52,7 +67,7 @@ Memory: 16 GiB or more. With less memory, more large tasks stop at the memory li
 
 Use local folders. The runner stops when the repository or the result folder is in a cloud-sync folder. The check finds OneDrive, Dropbox, Google Drive, iCloud Drive and `Library/CloudStorage` folders by their path. It also finds the folders that the `OneDrive`, `Dropbox` and `GoogleDrive` environment variables name (`_known_sync_root` in [`scripts/launch_benchmark.py`](../scripts/launch_benchmark.py)).
 
-On Windows, the launcher also stops when the longest result path is more than 240 characters. Some native libraries do not support long paths.
+On Windows, the result paths must be at most 240 characters long, because some native libraries do not support long paths. The longest result file is `<result folder>\<machine ID>\pillar3_ibsi2_phase3\inputs\ff\<64 characters>\STS_051_pet_ivh_fbn1000.nii.gz`: 127 characters after `<result folder>\<machine ID>`. A quick run writes to `quick\` below the machine folder (6 more characters), and the screens write to `screen\` and `screen_one_library_thread\` (up to 26 more). The first stage stops when the longest path in any folder of the run would be longer than 240 characters. The launcher checks the path of the machine folder again when it starts. To shorten it, delete `.reproduce\settings.json` in the repository folder, run the command again, and choose a shorter result folder or machine ID.
 
 The runner asks for the result folder on the first run. The default is `~/pictologics-benchmark-results` on macOS and Linux, and `%USERPROFILE%\AppData\Local\pictologics-benchmark-results` on Windows. It is not the repository folder, so a clone in the home folder keeps its results apart. For a Pictologics-only run, the default is `pictologics-only-results` in the same place. That name is shorter, because the result paths of both kinds of run must fit the Windows limit of 240 characters.
 
@@ -124,6 +139,8 @@ On the first run, the runner measures this computer and writes `host_profile.jso
 
 On Linux, the profile requires the sleep assertion only when a test lock with `systemd-inhibit` works. A Linux server without logind cannot block sleep, and it does not sleep.
 
+On a Mac whose `pmset -g custom` lists no low-power setting (`lowpowermode` or `powermode`), low-power mode cannot be on, as on a Linux computer without `powerprofilesctl`. The profile of such a Mac requires no low-power value, and the launcher and the controller skip that one check. A note in the profile says so. The macOS virtual machines of the GitHub runners are such Macs. When `pmset` fails, the profile keeps the check.
+
 The checks occur in this sequence:
 
 1. The launcher checks the power source and low-power mode before it starts the controller. It does not check the sleep assertion, because the controller holds its own guard.
@@ -143,7 +160,11 @@ Each task runs its adapter in a new process. [`bench/run.py`](../bench/run.py) c
 
 ## Fonts for the figures
 
-The figures use Arial. The figures stage looks for Arial first. When Arial is missing, the stage does not draw the figures. The runner then prints an install hint at the end. On Linux, the hint is `sudo apt install ttf-mscorefonts-installer`. Windows and macOS include Arial. When Arial is missing there, the hint is "install the Arial font".
+The figures use Arial. The conformance reports and the run reports draw figures too, so both kinds of run need Arial. The first stage checks for Arial and stops when it is missing. On Linux, its message names the install command `sudo apt install ttf-mscorefonts-installer`. This installer asks you to accept the licence of the Microsoft fonts. On Debian, the package is in the `contrib` component. Windows and macOS include Arial. When Arial is missing there, the message is "install the Arial font".
+
+matplotlib keeps the list of the fonts of the computer in a cache file, and it does not see a font installed after it made the list. When matplotlib does not find Arial, `require_font` in [`bench/figures/style.py`](../bench/figures/style.py) thus makes the list again before it fails. After you install Arial, run the same command again; no other step is needed.
+
+When Arial goes missing during a run, the figures stage does not draw the figures. The runner then prints the install hint at the end.
 
 ## Times from different systems
 
