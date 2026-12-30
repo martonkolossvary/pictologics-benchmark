@@ -1,0 +1,99 @@
+{
+  "commit": "e56c041d303d6025f43e98f0a3b065a196336386",
+  "created_utc_date": "2026-12-30",
+  "files": [
+    {
+      "bytes": 8731,
+      "path": "environment/medimage.json",
+      "sha256": "4c03a096ea253e160d04904a5b9e1d5dd2125df3ae9ad7c9c0f0b6e1eb1aacbe"
+    },
+    {
+      "bytes": 3336,
+      "path": "environment/mirp.json",
+      "sha256": "33ff75d93fba3f9701d7c0a1a0acd7a83e430911b7e9675df9745ceb9a74fad3"
+    },
+    {
+      "bytes": 3249,
+      "path": "environment/pictologics.json",
+      "sha256": "06e9bac665105579e40d5ffe9507d76e2bb36e16e2b7d4675a64971dabc385da"
+    },
+    {
+      "bytes": 1141,
+      "path": "host_profile.json",
+      "sha256": "67554917c0104f18272a246701abb551cb8e626e63c5834a34b36d7197a9980d"
+    },
+    {
+      "bytes": 34151,
+      "path": "pillar1_morphology/run_spec.json",
+      "sha256": "84992a60d86898df9407ac9f9290c54381a6cca0306dada100a7cbb77ba55767"
+    },
+    {
+      "bytes": 478412,
+      "path": "pillar1_morphology/tasks.jsonl.gz",
+      "sha256": "5763b2ebe39ac16841a0d4cc5805bbecfa3f456475baed63ae7e83f28ba053c6"
+    },
+    {
+      "bytes": 30700,
+      "path": "pillar2_whole_anatomy/run_spec.json",
+      "sha256": "2afe99ddff40fedc98d6f943cfe155fd4b99ceb48c357ec668b57b5235ede542"
+    },
+    {
+      "bytes": 45364,
+      "path": "pillar2_whole_anatomy/tasks.jsonl.gz",
+      "sha256": "35aea1bedc4a6869c2a461865afd19fefd2d12ea04d39d95f7d2a5cc51d6489b"
+    },
+    {
+      "bytes": 33372,
+      "path": "pillar3_ibsi2_phase3/run_spec.json",
+      "sha256": "3bb12278926c4c68db0bd0c1135479e2b592a08fea4793251ed54680f672a2fe"
+    },
+    {
+      "bytes": 608542,
+      "path": "pillar3_ibsi2_phase3/tasks.jsonl.gz",
+      "sha256": "27a47a9d5a4fea0c544eba2a8881c5dd1bfb2259ff7043e0427e19bbf87534ee"
+    }
+  ],
+  "hardware": {
+    "cpu_count_logical": 16,
+    "cpu_count_physical": 8,
+    "machine": "AMD64",
+    "memory_total_bytes": 33396543488,
+    "platform": "Windows"
+  },
+  "machine_id": "windows-amd64-family-26-model-68-accf",
+  "pillars": {
+    "pillar1_morphology": {
+      "run_fingerprint": "9dc07b617251583fee2adf7d1d3769f72626b963dea957c8b57dd87dc921ac19",
+      "run_id": "pillar1_morphology_main_morphology_split",
+      "run_status": "completed",
+      "status_counts": {
+        "measured": 1080
+      }
+    },
+    "pillar2_whole_anatomy": {
+      "run_fingerprint": "ff17a9593d820d0c57abc9ea1a75fdda2c132def8525a5fec15984c1f218846a",
+      "run_id": "pillar2_whole_anatomy_main_morphology_split",
+      "run_status": "completed",
+      "status_counts": {
+        "measured": 90
+      }
+    },
+    "pillar3_ibsi2_phase3": {
+      "run_fingerprint": "49af9a656f965968277cc2668adf6d6764949c209102350380307c3bcd566c0d",
+      "run_id": "pillar3_ibsi2_phase3_main_morphology_split",
+      "run_status": "completed",
+      "status_counts": {
+        "measured": 1377
+      }
+    }
+  },
+  "platform_key": "Windows-AMD64",
+  "release_lock_sha256": "ffca667fa7c31e24ece44fadf74bed2603fab2e15a6b27c0f006d1ecbf1d0c31",
+  "schema_version": 1,
+  "scope": "morphology-split",
+  "scrubbed_values": {
+    "{HOST}": 0,
+    "{REPO}": 10206,
+    "{USER}": 0
+  }
+}
