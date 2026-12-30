@@ -348,6 +348,91 @@ its tasks. Thus compare Pictologics-only runs with each other first. Compare
 them with the Pictologics tasks of main runs with care, and never pool the
 two kinds of run.
 
+## The morphology split run
+
+`--morphology-split` times the morphology group of Pictologics, MIRP and
+MEDimage again, with a timer around the OMBB code and the MVEE code of each
+library. The code is in [`bench/morphology_split`](../bench/morphology_split).
+
+Why the run exists:
+
+- The four OMBB and MVEE density features take most of the morphology time
+  in the three libraries that calculate them.
+- Z-Rad and PyRadiomics do not calculate these features, and the IBSI gives no
+  reference value for them.
+- Thus the group time of `group_morphology` does not measure the same feature
+  set in all five libraries.
+- The split gives two times for each call: core morphology (the 23 features
+  with an IBSI reference value) and OMBB with MVEE. This is the rule that the
+  main run uses for Moran's I and Geary's C.
+
+How the run works:
+
+- The release lock binds the adapters and the controller. The split run
+  changes neither. The split controller
+  ([`controller.py`](../bench/morphology_split/controller.py)) runs the release
+  controller, and starts the timer worker in place of each adapter.
+- The worker ([`worker.py`](../bench/morphology_split/worker.py)) puts a timer
+  around the OMBB code and the MVEE code of the library. It then runs the
+  adapter of the release unchanged.
+- The launcher ([`launch.py`](../bench/morphology_split/launch.py)) builds the
+  controller commands with the release launcher. It then changes only the
+  controller module, `--adapters`, `--families` (now `group_morphology`),
+  `--run-id` (with `_morphology_split` at the end) and the two progress
+  counters.
+- Thus the release lock, the main contract, the cases, the repeats, the
+  warmup, the timed calls, the time limit, the memory budget and the skip
+  rules are those of the main run.
+
+| Library | Timed OMBB code | Timed MVEE code |
+| --- | --- | --- |
+| Pictologics | `_get_ombb_features` | `_get_mvee_features` |
+| MEDimage | `min_oriented_bound_box` | `min_vol_ellipse` |
+| MIRP | `compute` of the two OMBB feature objects | `compute` of the two MVEE feature objects |
+
+- The Pictologics functions calculate the features from the convex hull
+  points. The MEDimage functions search the box and the ellipsoid.
+- MIRP clears its convex hull before the MVEE features. Thus the MIRP MVEE
+  time holds a second hull calculation, which MIRP makes only for MVEE.
+- A timer adds two clock readings to each timed part, less than a
+  microsecond.
+
+Each measured task of a split package holds these values, under `split`:
+
+- `ombb_samples_sec` and `mvee_samples_sec`: the two times of each timed call,
+  in the order of `duration_samples_sec`;
+- `ombb_entries` and `mvee_entries`: how often the timed code ran in each call;
+- `warmup`: the same values for the warmup call;
+- `timed_code`: the names of the timed code.
+
+Calculate the times of one call in this way:
+
+1. OMBB with MVEE: `ombb_samples_sec` plus `mvee_samples_sec`.
+2. Core morphology: `duration_samples_sec` minus the two times.
+
+- Use the total time of the split run itself. Never subtract a split time
+  from a time of the main run.
+- Summarise the calls, the processes and the ratios as the main run does
+  ([Summary statistics](#summary-statistics)).
+- Core morphology is one feature set (23 features) in Pictologics, MIRP,
+  MEDimage and Z-Rad. Compare it with the `group_morphology` time of Z-Rad
+  in the main run of the same computer. PyRadiomics calculates 14 of the 23.
+  The MIRP core time also holds its three 2D diameters.
+- The convex hull stays in the core time, because the two convex hull density
+  features need it.
+
+Method check: MIRP can leave out the four features. On five cases, the core
+time from the timers was 0.99 to 1.06 times the time of a direct MIRP run
+without them. Pictologics and MEDimage have no option to leave them out.
+
+| Run | Contract | Cases | Libraries | Scheduled records | Result folder |
+| --- | --- | ---: | ---: | ---: | --- |
+| Morphology split run | [`main.json`](../configs/benchmark/main.json) | 283 | 3 | 2,547 | `<machine-id>/<pillar>` in its own result folder |
+
+The run has its own default result folder, `morphology-split-results`. It
+skips the conformance checks, the reports and the figures. Never pool its
+records with the records of a main run or of a Pictologics-only run.
+
 ## Stop and resume
 
 - **Ctrl-C.** Press Ctrl-C once and wait for "Benchmark interrupted safely".

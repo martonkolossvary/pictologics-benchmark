@@ -187,6 +187,43 @@ Pictologics-only run, it runs alone. Compare Pictologics-only runs with each
 other first, and compare them with the Pictologics times of full runs with
 care.
 
+## Time OMBB and MVEE apart from the other morphology
+
+Pictologics, MIRP and MEDimage calculate four OMBB and MVEE density features
+that Z-Rad and PyRadiomics do not have. These features take most of the
+morphology time. The morphology split run times the morphology group of the
+three libraries again, with a timer around their OMBB and MVEE code:
+
+```bash
+git clone https://github.com/martonkolossvary/pictologics-benchmark.git morphology-split
+cd morphology-split
+./reproduce.sh --morphology-split
+```
+
+On Windows, in PowerShell (see the notes on Windows above):
+
+```powershell
+cd $env:USERPROFILE
+git clone https://github.com/martonkolossvary/pictologics-benchmark.git morphology-split
+cd morphology-split
+powershell -ExecutionPolicy Bypass -File .\reproduce.ps1 --morphology-split
+```
+
+- It uses the release, the contract, the cases, the repeats and the limits of
+  the full run. It changes no adapter and no controller code.
+- It builds only the Pictologics, MIRP and MEDimage environments.
+- It skips the conformance checks, the reports and the figures.
+- Its default result folder is `~/morphology-split-results`
+  (`%USERPROFILE%\AppData\Local\morphology-split-results` on Windows).
+- Its package goes to `submissions/<machine ID>/<date>-morphology-split/`.
+- On an 8-core, 16-thread desktop computer, the morphology tasks of the three
+  libraries took about 9 hours in the full run.
+- Use a new clone for this run. Add `--quick` for a short check that is never
+  sent.
+
+[`docs/timing_method.md`](docs/timing_method.md#the-morphology-split-run)
+describes the method.
+
 ## Results
 
 The results go to `<result folder>/<machine ID>/`:

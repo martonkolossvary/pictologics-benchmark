@@ -7,7 +7,9 @@ files, the SQLite ledger itself and the run lock.
 
 The scope says which libraries the run timed: ``all`` for the full run, or
 ``pictologics`` for a Pictologics-only run.  The folder of a Pictologics-only
-package is ``<date>-pictologics``.
+package is ``<date>-pictologics``.  A morphology split run has the scope
+``morphology-split`` and the folder ``<date>-morphology-split``; each of its
+measured tasks also holds its OMBB and MVEE times.
 """
 
 from __future__ import annotations
@@ -30,6 +32,8 @@ from typing import Any
 
 from bench.benchmark_ledger import RunLock, sha256_file
 from bench.env import env_dir_for_profile, load_runtime_profiles, native_platform_key
+from bench.morphology_split import ADAPTERS as SPLIT_ADAPTERS
+from bench.morphology_split import SCOPE as SPLIT
 from bench.submission.validate import extended_path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -43,7 +47,9 @@ COMPLIANCE = (
 )
 PACKAGE_LIMIT_BYTES = 45 * 1024**2
 STDERR_KEEP_CHARACTERS = 4096
-SCOPES = ("all", "pictologics")
+SCOPES = ("all", "pictologics", SPLIT)
+# The libraries of a package that does not hold all of them.
+SCOPE_ADAPTERS = {"pictologics": ("pictologics",), SPLIT: SPLIT_ADAPTERS}
 
 
 def package_name(date: str, scope: str) -> str:
@@ -152,6 +158,28 @@ def _ledger(run_dir: Path) -> tuple[list[tuple], dict[str, str]]:
     return rows, metadata
 
 
+def _split_times(run_dir: Path, rows: list[tuple]) -> dict[str, Any]:
+    """The OMBB and MVEE times of each measured task, from its payload file.
+
+    The ledger record holds only the fields of the release controller; the
+    timer worker adds its times to the payload file of the task.
+    """
+
+    payloads = {
+        path.stem.rsplit("_", 1)[-1]: path
+        for path in (run_dir / "records").rglob("*.json")
+    }
+    times = {}
+    for task_id, _, status, _, payload_sha256, _ in rows:
+        if status != "measured":
+            continue
+        path = payloads.get(task_id[:12])
+        if path is None or sha256_file(path) != payload_sha256:
+            raise PackageError(f"the payload of task {task_id} is missing or changed")
+        times[task_id] = json.loads(path.read_text("utf-8"))["morphology_split"]
+    return times
+
+
 def _write(path: Path, data: bytes) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.suffix == ".gz":
@@ -201,6 +229,7 @@ def build_package(machine_root: Path, result_root: Path, *, scope: str = "all") 
                 "completed_with_failures",
             }:
                 raise PackageError(f"{pillar} is not complete; finish the run first")
+            split = _split_times(run_dir, rows) if scope == SPLIT else None
             lines = [
                 json.dumps(
                     {
@@ -210,6 +239,7 @@ def build_package(machine_root: Path, result_root: Path, *, scope: str = "all") 
                         "attempt": attempt,
                         "payload_sha256": payload_sha256,
                         "record": scrub.value(json.loads(record) if record else None),
+                        **({} if split is None else {"split": split.get(task_id)}),
                     },
                     sort_keys=True,
                     separators=(",", ":"),
@@ -230,7 +260,7 @@ def build_package(machine_root: Path, result_root: Path, *, scope: str = "all") 
             }
         profiles = load_runtime_profiles()
         if scope != "all":
-            profiles = {scope: profiles[scope]}
+            profiles = {name: profiles[name] for name in SCOPE_ADAPTERS[scope]}
         for profile_name, profile in sorted(profiles.items()):
             environment = env_dir_for_profile(profile) / "environment.json"
             _write(
