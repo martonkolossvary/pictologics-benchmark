@@ -17,9 +17,22 @@ import sys
 from pathlib import Path
 
 MACHINE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
-# <date> for a full run, <date>-pictologics for a Pictologics-only run.
-FOLDER = re.compile(r"^\d{4}-\d{2}-\d{2}(?:-(?P<scope>pictologics))?$")
-SCOPES = {"all", "pictologics"}
+# <date> for a full run, <date>-pictologics for a Pictologics-only run and
+# <date>-morphology-split for a morphology split run.
+FOLDER = re.compile(r"^\d{4}-\d{2}-\d{2}(?:-(?P<scope>pictologics|morphology-split))?$")
+SPLIT = "morphology-split"
+SCOPES = {"all", "pictologics", SPLIT}
+# The libraries of a package that does not hold all of them.
+SCOPE_LIBRARIES = {
+    "pictologics": {"pictologics"},
+    SPLIT: {"pictologics", "mirp", "medimage"},
+}
+# The end of the run IDs of each scope.
+RUN_ID_ENDS = {"all": "", "pictologics": "_pictologics", SPLIT: "_morphology_split"}
+# The split run times one of the six groups of the release.
+SPLIT_GROUP = "group_morphology"
+TIMED_GROUPS = 6
+SPLIT_PARTS = ("ombb", "mvee")
 LIMIT_BYTES = 45 * 1024**2
 STATUSES = {
     "measured",
@@ -83,13 +96,36 @@ def _keys(value) -> set[str]:
     return set()
 
 
+def _split_fits(split, record: dict) -> bool:
+    """Whether each timed call has OMBB and MVEE times inside its total time."""
+
+    totals = record.get("duration_samples_sec") or []
+    try:
+        times = [split[f"{part}_samples_sec"] for part in SPLIT_PARTS]
+        entries = [split[f"{part}_entries"] for part in SPLIT_PARTS]
+    except (KeyError, TypeError):
+        return False
+    return (
+        bool(totals)
+        and all(len(values) == len(totals) for values in times + entries)
+        and all(
+            min(ombb, mvee) >= 0
+            and ombb + mvee <= total * (1 + 1e-9)
+            and min(ombb_entries, mvee_entries) >= 1
+            for total, ombb, mvee, ombb_entries, mvee_entries in zip(
+                totals, *times, *entries
+            )
+        )
+    )
+
+
 def validate(repo: Path, folder: Path) -> list[str]:
     problems: list[str] = []
     folder_name = FOLDER.match(folder.name)
     if not (MACHINE_ID.match(folder.parent.name) and folder_name):
         return [
-            f"{folder} is not submissions/<machine-id>/<YYYY-MM-DD> "
-            "or submissions/<machine-id>/<YYYY-MM-DD>-pictologics"
+            f"{folder} is not submissions/<machine-id>/<YYYY-MM-DD>, "
+            "<YYYY-MM-DD>-pictologics or <YYYY-MM-DD>-morphology-split"
         ]
     folder = extended_path(folder)
     files = sorted(
@@ -159,6 +195,8 @@ def validate(repo: Path, folder: Path) -> list[str]:
         foreign = 0
         other_library = 0
         other_run = 0
+        other_group = 0
+        bad_split = 0
         if len({row["task_id"] for row in rows}) != len(rows):
             problems.append(f"{pillar}: a task ID occurs more than once")
         for row in rows:
@@ -172,14 +210,23 @@ def validate(repo: Path, folder: Path) -> list[str]:
                 and record.get("adapter")
                 and record.get("workload")
             )
-            other_library += scope != "all" and record.get("adapter") != scope
-            # A Pictologics-only run names its runs <pillar>_main_pictologics,
-            # so a full run's records cannot pass as a Pictologics-only run.
-            other_run += str(record.get("run_id") or "").endswith("_pictologics") != (
-                scope == "pictologics"
+            other_library += (
+                scope in SCOPE_LIBRARIES
+                and record.get("adapter") not in SCOPE_LIBRARIES[scope]
             )
+            # A Pictologics-only run names its runs <pillar>_main_pictologics,
+            # and a split run <pillar>_main_morphology_split, so the records of
+            # one kind of run cannot pass as another kind.
+            run_id = str(record.get("run_id") or "")
+            end = next(
+                (end for end in RUN_ID_ENDS.values() if end and run_id.endswith(end)),
+                "",
+            )
+            other_run += end != RUN_ID_ENDS.get(scope, "")
+            other_group += scope == SPLIT and record.get("family") != SPLIT_GROUP
             if row["status"] != "measured":
                 continue
+            bad_split += scope == SPLIT and not _split_fits(row.get("split"), record)
             wall = float(record.get("duration_median_sec") or 0)
             cpu = float(record.get("cpu_time_median_sec") or 0)
             if not row["payload_sha256"] or record.get("task_status") != "measured":
@@ -198,6 +245,8 @@ def validate(repo: Path, folder: Path) -> list[str]:
             expected = scheduled[pillar]
             if scope != "all":
                 expected = scheduled[pillar] // libraries if libraries else -1
+            if scope == SPLIT:
+                expected = expected * len(SCOPE_LIBRARIES[SPLIT]) // TIMED_GROUPS
             if len(rows) != expected:
                 problems.append(
                     f"{pillar}: {len(rows)} tasks; the release schedules {expected}"
@@ -210,6 +259,12 @@ def validate(repo: Path, folder: Path) -> list[str]:
             problems.append(
                 f"{pillar}: the run IDs of {other_run} tasks do not fit the scope {scope}"
             )
+        if other_group:
+            problems.append(f"{pillar}: {other_group} tasks are not morphology tasks")
+        if bad_split:
+            problems.append(
+                f"{pillar}: {bad_split} measured tasks have no valid OMBB and MVEE times"
+            )
         if summary.get("run_status") not in {"completed", "completed_with_failures"}:
             problems.append(f"{pillar}: the run is not complete")
     if current:
@@ -219,7 +274,10 @@ def validate(repo: Path, folder: Path) -> list[str]:
             path
             for path in lock["files"]
             if path.startswith(f"reproducibility/environment-locks/{platform}/")
-            and (scope == "all" or path.endswith(f"/{scope}.txt"))
+            and (
+                scope not in SCOPE_LIBRARIES
+                or path.rsplit("/", 1)[-1][:-4] in SCOPE_LIBRARIES[scope]
+            )
         }
         found = set()
         for path in sorted((folder / "environment").glob("*.json")):

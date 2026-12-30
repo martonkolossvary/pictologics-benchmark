@@ -64,13 +64,15 @@ def submit(package: Path) -> str:
             "The GitHub CLI (gh) is missing or not logged in.\n"
             + manual_steps(package, target)
         )
-    # The folder is <date> for a full run and <date>-pictologics for a
-    # Pictologics-only run.
+    # The folder is <date> for a full run, <date>-pictologics for a
+    # Pictologics-only run and <date>-morphology-split for a split run.
     machine_id, folder = package.parent.name, package.name
     date = folder[:10]
-    results = (
-        "Pictologics-only benchmark results" if folder != date else "benchmark results"
-    )
+    results = {
+        "": "benchmark results",
+        "-pictologics": "Pictologics-only benchmark results",
+        "-morphology-split": "morphology split results",
+    }[folder[10:]]
     login = _gh("api", "user", "--jq", ".login")
     owner, name = target.split("/")
     branch = f"results-{machine_id}-{folder}"

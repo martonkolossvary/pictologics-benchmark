@@ -18,7 +18,7 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from bench.benchmark_ledger import sha256_file
 from bench.reproduce.stages import PICTOLOGICS
@@ -88,8 +88,18 @@ def pictologics_commands(
     return result
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+def launch(
+    argv: list[str] | None,
+    *,
+    description: str | None,
+    run_kind: str,
+    adapters: list[str],
+    workspace_for_disk_check: Callable[[dict[str, Any]], dict[str, Any]],
+    commands_for_run: Callable[[list[list[str]], dict[str, Any]], list[list[str]]],
+) -> int:
+    """Launch a run that times a part of the release: its checks, then its commands."""
+
+    parser = argparse.ArgumentParser(description=description)
     parser.add_argument("--workspace-root", default="data/benchmark")
     parser.add_argument("--result-root", required=True)
     parser.add_argument("--host-profile", type=Path, required=True)
@@ -108,7 +118,7 @@ def main(argv: list[str] | None = None) -> int:
     result_root = Path(args.result_root).expanduser().resolve()
     preflight = launcher._result_preflight(
         root,
-        pictologics_workspace(workspace),
+        workspace_for_disk_check(workspace),
         result_root=result_root,
         machine_id=machine_id,
         allow_synced_results=False,
@@ -134,11 +144,11 @@ def main(argv: list[str] | None = None) -> int:
         },
         quick=args.quick,
     )
-    commands = pictologics_commands(commands, workspace)
+    commands = commands_for_run(commands, workspace)
     plan = {
         "workspace_manifest_sha256": sha256_file(root / "workspace_manifest.json"),
-        "run_kind": "pictologics_only_quick" if args.quick else "pictologics_only",
-        "adapters": [PICTOLOGICS],
+        "run_kind": f"{run_kind}_quick" if args.quick else run_kind,
+        "adapters": adapters,
         "mode": "execute" if args.execute else "print_only",
         "radiomic_calculation_started": bool(args.execute),
         "machine": {
@@ -158,6 +168,17 @@ def main(argv: list[str] | None = None) -> int:
         if returncode != 0:
             return returncode if returncode > 0 else 128 - returncode
     return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    return launch(
+        argv,
+        description=__doc__,
+        run_kind="pictologics_only",
+        adapters=[PICTOLOGICS],
+        workspace_for_disk_check=pictologics_workspace,
+        commands_for_run=pictologics_commands,
+    )
 
 
 if __name__ == "__main__":

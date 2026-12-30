@@ -117,6 +117,8 @@ To run the check on your computer, use `python -I bench/submission/validate.py .
 
 A Pictologics-only package is in `submissions/<machine ID>/<date>-pictologics/`, and its `submission.json` has `"scope": "pictologics"`. Review it in the same way. It holds only Pictologics tasks and the Pictologics environment.
 
+A morphology split package is in `submissions/<machine ID>/<date>-morphology-split/`, and its `submission.json` has `"scope": "morphology-split"`. It holds the morphology tasks of Pictologics, MIRP and MEDimage with their OMBB and MVEE times, the three environments and no conformance tables.
+
 ## Build the community figure
 
 ```bash

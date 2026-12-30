@@ -3,7 +3,8 @@
 Run the same command again to resume.  The first run asks for a machine ID and
 a result folder and stores them in ``.reproduce/settings.json``.  With
 ``--pictologics-only``, the run times Pictologics alone on the tasks of the full
-run, to compare hardware.
+run, to compare hardware.  With ``--morphology-split``, the run times the
+morphology group of three libraries again, with OMBB and MVEE timers.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ from contextlib import closing
 from pathlib import Path
 
 from bench.benchmark_ledger import atomic_write_json
+from bench.morphology_split import RESULT_FOLDER as SPLIT_RESULT_FOLDER
 from bench.reproduce.host_profile import suggested_machine_id
 from bench.reproduce.stages import (
     PILLARS,
@@ -57,10 +59,15 @@ def _git(*arguments: str) -> str:
     return process.stdout.strip()
 
 
-def _default_result_root(pictologics_only: bool) -> Path:
+def _default_result_root(
+    pictologics_only: bool, morphology_split: bool = False
+) -> Path:
     # Not the folder that "git clone" makes in the home folder.  A
-    # Pictologics-only run has its own result folder.
-    folder = RESULT_FOLDERS[pictologics_only]
+    # Pictologics-only run and a morphology split run have their own result
+    # folders.
+    folder = (
+        SPLIT_RESULT_FOLDER if morphology_split else RESULT_FOLDERS[pictologics_only]
+    )
     if platform.system() == "Windows":
         return Path.home() / "AppData" / "Local" / folder
     return Path.home() / folder
@@ -73,6 +80,7 @@ def _switchable(stored: dict) -> bool:
     return (
         not stored.get("quick")
         and not stored.get("screens")
+        and not stored.get("morphology_split")
         and not any(
             (machine_root / name).exists()
             for name in (RUN_KIND_FILE, "reproduce_stages.json", "host_profile.json")
@@ -104,7 +112,9 @@ def _settings(args: argparse.Namespace) -> dict:
     if stored:
         # Settings from before the Pictologics-only mode belong to a full run.
         stored.setdefault("pictologics_only", False)
+        stored.setdefault("morphology_split", False)
     pictologics_only = bool(getattr(args, "pictologics_only", False))
+    morphology_split = bool(getattr(args, "morphology_split", False))
     requested = {
         "result_root": (
             str(Path(args.result_root).expanduser().resolve())
@@ -115,6 +125,7 @@ def _settings(args: argparse.Namespace) -> dict:
         "quick": True if args.quick else None,
         "screens": True if args.screens else None,
         "pictologics_only": True if pictologics_only else None,
+        "morphology_split": True if morphology_split else None,
     }
     # A clone may become a Pictologics-only clone until its run starts, for
     # example when the full run asked for a missing C compiler.
@@ -140,7 +151,7 @@ def _settings(args: argparse.Namespace) -> dict:
         print(f"This clone now runs only Pictologics; results: {stored['result_root']}")
     if stored:
         return stored
-    default_root = _default_result_root(pictologics_only)
+    default_root = _default_result_root(pictologics_only, morphology_split)
     settings = {
         "result_root": requested["result_root"]
         or str(
@@ -153,6 +164,7 @@ def _settings(args: argparse.Namespace) -> dict:
         "quick": bool(args.quick),
         "screens": bool(args.screens),
         "pictologics_only": pictologics_only,
+        "morphology_split": morphology_split,
         "first_start": {
             "commit": _git("rev-parse", "HEAD"),
             "operating_system": f"{platform.system()} {platform.release()}",
@@ -186,7 +198,13 @@ def _check_unchanged(settings: dict) -> None:
 
 
 def _status(context: Context, markers: Markers) -> None:
-    mode = " (Pictologics only)" if context.pictologics_only else ""
+    mode = (
+        " (morphology split)"
+        if context.morphology_split
+        else " (Pictologics only)"
+        if context.pictologics_only
+        else ""
+    )
     print(f"Machine {context.machine_id}{mode}, results in {context.machine_root}")
     for stage in STAGES:
         state = (
@@ -229,6 +247,14 @@ def main(argv: list[str] | None = None) -> int:
             "hardware; needs no C compiler"
         ),
     )
+    parser.add_argument(
+        "--morphology-split",
+        action="store_true",
+        help=(
+            "Time the morphology group of Pictologics, MIRP and MEDimage again, "
+            "with timers around the OMBB and the MVEE code"
+        ),
+    )
     parser.add_argument("--result-root", default=None)
     parser.add_argument("--machine-id", default=None)
     parser.add_argument(
@@ -248,6 +274,8 @@ def main(argv: list[str] | None = None) -> int:
         parser.error(
             "the feasibility screens compare the libraries; leave out --screens"
         )
+    if args.morphology_split and (args.pictologics_only or args.screens):
+        parser.error("--morphology-split runs alone, or with --quick")
     try:
         settings = _settings(args)
         context = Context(
@@ -261,6 +289,7 @@ def main(argv: list[str] | None = None) -> int:
             else None,
             submit=args.submit,
             pictologics_only=bool(settings.get("pictologics_only")),
+            morphology_split=bool(settings.get("morphology_split")),
         )
         markers = Markers(context)
         if args.status:

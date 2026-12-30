@@ -1,7 +1,7 @@
 name: ci
 
-# A result package changes only submissions/<machine-id>/<date>/ or
-# submissions/<machine-id>/<date>-pictologics/, and submission.yml checks it.
+# A result package changes only submissions/<machine-id>/<date>/,
+# <date>-pictologics/ or <date>-morphology-split/, and submission.yml checks it.
 on:
   push:
     paths-ignore: ["submissions/*/**"]

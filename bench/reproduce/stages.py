@@ -16,7 +16,7 @@ from typing import Any, Callable
 
 import psutil
 
-from bench import release_lock
+from bench import morphology_split, release_lock
 from bench.benchmark_ledger import atomic_write_json
 from bench.env import native_platform_key
 
@@ -71,6 +71,8 @@ class Context:
     host_profile: Path | None = None
     submit: bool | None = None
     pictologics_only: bool = False
+    # The morphology group of three libraries, with OMBB and MVEE timers.
+    morphology_split: bool = False
     notes: list[str] = field(default_factory=list)
 
     @property
@@ -87,11 +89,15 @@ class Context:
 
     @property
     def run_kind(self) -> str:
+        if self.morphology_split:
+            return morphology_split.RUN_KIND
         return "pictologics_only" if self.pictologics_only else "full"
 
     @property
     def scope(self) -> str:
-        """The libraries of this run: ``all`` or ``pictologics``."""
+        """The scope of the result package: ``all``, ``pictologics`` or the split."""
+        if self.morphology_split:
+            return morphology_split.SCOPE
         return PICTOLOGICS if self.pictologics_only else "all"
 
     @property
@@ -124,6 +130,8 @@ def _release_digest(context: Context) -> str:
     mode = b"quick" if context.quick else b"main"
     if context.pictologics_only:
         mode = b"pictologics-" + mode
+    if context.morphology_split:
+        mode = b"morphology-split-" + mode
     return hashlib.sha256(content + mode).hexdigest()
 
 
@@ -147,7 +155,11 @@ def recorded_run_kind(machine_root: Path, context: Context) -> str | None:
             if isinstance(record, dict)
         }
         pictologics = {
-            _release_digest(replace(context, pictologics_only=True, quick=quick))
+            _release_digest(
+                replace(
+                    context, pictologics_only=True, morphology_split=False, quick=quick
+                )
+            )
             for quick in (False, True)
         }
         return "pictologics_only" if digests & pictologics else "full"
@@ -422,16 +434,19 @@ def references(context: Context) -> None:
 def environments(context: Context) -> None:
     from bench import env
 
-    profiles = env.load_runtime_profiles()
+    every = env.load_runtime_profiles()
+    profiles = every
     if context.pictologics_only:
-        profiles = {PICTOLOGICS: profiles[PICTOLOGICS]}
+        profiles = {PICTOLOGICS: every[PICTOLOGICS]}
+    if context.morphology_split:
+        profiles = {name: every[name] for name in morphology_split.ADAPTERS}
     for name, profile in profiles.items():
         try:
             env.create_profile(profile)
         except Exception as exc:  # noqa: BLE001 - a drifted env is rebuilt
             print(f"Rebuilding the {name} environment: {exc}")
             env.create_profile(profile, force=True)
-    only = ("--profiles", PICTOLOGICS) if context.pictologics_only else ()
+    only = ("--profiles", *profiles) if len(profiles) < len(every) else ()
     bench("env", "verify", *only, step="environment check")
 
 
@@ -536,7 +551,9 @@ def _launch(context: Context, *flags: str, step: str) -> None:
     # The Pictologics-only launcher reuses the release launcher's checks and
     # commands, and changes only the library list and the result folder.
     launcher = (
-        ["-m", "bench.reproduce.pictologics_only"]
+        ["-m", "bench.morphology_split.launch"]
+        if context.morphology_split
+        else ["-m", "bench.reproduce.pictologics_only"]
         if context.pictologics_only
         else ["scripts/launch_benchmark.py"]
     )
@@ -700,11 +717,18 @@ STAGES = (
 )
 
 
+SPLIT_SKIPPED = {"references", "compliance", "reports", "figures"}
+
+
 def applies(stage: Stage, context: Context) -> bool:
     """Whether a stage belongs to the run of this context."""
 
     if stage.name == "screens":
         return context.screens
+    # The split run times one group again; it has no new conformance result,
+    # and the reports and the figures do not read its times.
+    if stage.name in SPLIT_SKIPPED and context.morphology_split:
+        return False
     if stage.name in {"package", "submit"}:
         return not context.quick
     # The figures compare the five libraries with each other.
