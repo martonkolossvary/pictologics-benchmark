@@ -2059,8 +2059,11 @@ class BenchmarkRunnerTests(unittest.TestCase):
     def test_event_sample_after_worker_exit_keeps_last_positive_memory(self) -> None:
         import threading
 
+        # The worker waits before its first event, so the poll loop reads the
+        # memory first.  Without the wait, a slow poll loop has no reading yet
+        # when the event comes, and the test fails by chance.
         code = (
-            "import json; p='BENCH_EVENT '; "
+            "import json,time; p='BENCH_EVENT '; time.sleep(0.5); "
             "print(p+json.dumps({'event':'worker_ready'}),flush=True); "
             "print(p+json.dumps({'event':'calculation_start','iteration':1}),flush=True)"
         )

@@ -259,6 +259,15 @@ class WorkerTests(unittest.TestCase):
 class ControllerTests(unittest.TestCase):
     COMMAND = ["python", "-m", "bench.adapters.mirp_adapter", "--image", "i.nii.gz"]
 
+    def setUp(self) -> None:
+        # controller.main replaces two attributes of the release controller
+        # for its whole process.  These patches put them back after each test,
+        # so no later test starts its processes through the timer worker.
+        for name in ("_run_process_command", "_EXECUTION_SOURCE_FILES"):
+            patcher = mock.patch.object(run, name, getattr(run, name))
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
     def test_the_worker_goes_in_front_of_the_adapter_module(self) -> None:
         self.assertEqual(
             controller.worker_command(self.COMMAND),
@@ -300,6 +309,31 @@ class ControllerTests(unittest.TestCase):
         ((command, options),) = started
         self.assertEqual(command, controller.worker_command(self.COMMAND))
         self.assertEqual(options, {"adapter_name": "mirp"})
+
+    def test_the_split_code_joins_the_bound_timing_code_of_a_run(self) -> None:
+        # A changed timer then stops a run and a resume, as a changed adapter does.
+        release = run._benchmark_execution_sources(["mirp"])
+        with mock.patch.object(
+            controller.cli,
+            "main",
+            side_effect=lambda argv: run._benchmark_execution_sources(["mirp"]),
+        ):
+            bound = controller.main(["run"])
+        self.assertEqual(
+            sorted(set(bound) - set(release)),
+            [
+                "bench/morphology_split/__init__.py",
+                "bench/morphology_split/controller.py",
+                "bench/morphology_split/worker.py",
+            ],
+        )
+        self.assertEqual(
+            bound["bench/morphology_split/worker.py"],
+            hashlib.sha256(
+                (ROOT / "bench" / "morphology_split" / "worker.py").read_bytes()
+            ).hexdigest(),
+        )
+        self.assertEqual({path: bound[path] for path in release}, release)
 
 
 class LaunchTests(unittest.TestCase):
@@ -410,6 +444,30 @@ class StageTests(unittest.TestCase):
         quick = replace(self.split, quick=True)
         skipped = [s.name for s in stages.STAGES if not stages.applies(s, quick)]
         self.assertEqual(skipped[-2:], ["package", "submit"])
+
+    def test_no_c_compiler_and_no_arial_are_needed(self) -> None:
+        # The run builds no PyRadiomics and skips every stage that draws a figure.
+        font = RuntimeError("figures require the Arial font")
+        with (
+            mock.patch.object(stages, "REPO", self.root),
+            mock.patch.object(
+                stages, "native_platform_key", return_value="Linux-x86_64"
+            ),
+            mock.patch.object(
+                stages, "_compiler_problems", return_value=["install a compiler"]
+            ),
+            mock.patch.object(stages.shutil, "which", return_value="/usr/bin/git"),
+            mock.patch.object(
+                stages.shutil,
+                "disk_usage",
+                return_value=SimpleNamespace(free=100 * stages.GIB),
+            ),
+            mock.patch("scripts.launch_benchmark._known_sync_root", return_value=None),
+            mock.patch("bench.figures.style.require_font", side_effect=font),
+        ):
+            stages.prerequisites(self.split)
+            with self.assertRaisesRegex(stages.StageError, "install a compiler"):
+                stages.prerequisites(_context(self.root / "full"))
 
     def test_only_the_three_split_environments_are_built(self) -> None:
         profiles = {

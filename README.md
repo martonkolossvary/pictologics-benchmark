@@ -211,8 +211,10 @@ powershell -ExecutionPolicy Bypass -File .\reproduce.ps1 --morphology-split
 
 - It uses the release, the contract, the cases, the repeats and the limits of
   the full run. It changes no adapter and no controller code.
-- It builds only the Pictologics, MIRP and MEDimage environments.
-- It skips the conformance checks, the reports and the figures.
+- It builds only the Pictologics, MIRP and MEDimage environments, so it
+  needs no C compiler.
+- It skips the conformance checks, the reports and the figures, so it needs
+  no Arial font.
 - Its default result folder is `~/morphology-split-results`
   (`%USERPROFILE%\AppData\Local\morphology-split-results` on Windows).
 - Its package goes to `submissions/<machine ID>/<date>-morphology-split/`.
