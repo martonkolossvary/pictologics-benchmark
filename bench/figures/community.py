@@ -46,12 +46,18 @@ def _scope(folder: Path) -> str:
 
 
 def latest_packages(submissions: Path, *, scope: str = "all") -> dict[str, Path]:
-    """The newest package of each machine; ``scope="any"`` takes both kinds."""
+    """The newest package of each machine; ``scope="any"`` takes both kinds.
+
+    Both kinds are the full run and the Pictologics-only run.  A morphology
+    split package times one group with timers inside it, so it never stands
+    in for a run of the six groups.
+    """
 
     latest: dict[str, Path] = {}
     # Folder names sort by date: <date> and <date>-pictologics.
     for summary in sorted(submissions.glob("*/*/submission.json")):
-        if scope in ("any", _scope(summary.parent)):
+        found = _scope(summary.parent)
+        if found == scope or (scope == "any" and found in RUN_KIND):
             latest[summary.parent.parent.name] = summary.parent
     return latest
 

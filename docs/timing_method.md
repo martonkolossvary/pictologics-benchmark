@@ -383,6 +383,10 @@ How the run works:
 - Thus the release lock, the main contract, the cases, the repeats, the
   warmup, the timed calls, the time limit, the memory budget and the skip
   rules are those of the main run.
+- The split controller adds its own files (`__init__.py`, `controller.py`
+  and `worker.py`) to the timing code that the release controller binds to a
+  run. Thus a changed timer stops a run and a resume, as a changed adapter
+  does.
 
 | Library | Timed OMBB code | Timed MVEE code |
 | --- | --- | --- |

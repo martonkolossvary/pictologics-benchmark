@@ -570,6 +570,15 @@ class CommunityFigureTests(unittest.TestCase):
                     ("pictologics",),
                     2.0,
                 ),
+                # A later morphology split package of the first machine times
+                # one group only; it never stands in for the full run.
+                (
+                    "macos-a-1111",
+                    "2026-11-03-morphology-split",
+                    "morphology-split",
+                    ("pictologics", "mirp"),
+                    5.0,
+                ),
             )
             for machine, name, scope, adapters, speed in packages:
                 folder = root / "submissions" / machine / name

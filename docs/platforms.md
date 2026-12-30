@@ -32,6 +32,8 @@ PyRadiomics installs from its source code at a git commit. For this reason, the 
 
 The Pictologics-only run (`--pictologics-only`) builds only the Pictologics environment, which installs from wheels. It needs no C compiler, and its repository folder needs 6 GiB. It needs git, `curl` and Arial as the full run does.
 
+The morphology split run (`--morphology-split`) builds the Pictologics, MIRP and MEDimage environments, which install from wheels. It needs no C compiler. It draws no figure, so it needs no Arial font. It needs git and `curl`, and the system versions of the full run.
+
 ### Oldest system versions
 
 The wheels in the environment locks set the oldest system version. On an older system, uv would build a package from its source code, and the build could fail midway. The first stage reads the macOS version (`platform.mac_ver`) or the glibc version (`platform.libc_ver`), and it stops on an older system (`MINIMUM_VERSIONS` in [`bench/reproduce/stages.py`](../bench/reproduce/stages.py)):

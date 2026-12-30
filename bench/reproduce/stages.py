@@ -366,11 +366,14 @@ def prerequisites(context: Context) -> None:
     if not shutil.which("git"):
         problems.append("install git")
     system = platform.system()
-    # Only PyRadiomics builds from source code; Pictologics installs from wheels.
-    if not context.pictologics_only:
+    # Only PyRadiomics builds from source code; the other libraries install
+    # from wheels.
+    if not (context.pictologics_only or context.morphology_split):
         problems += _compiler_problems(system)
     problems += _version_problems(system, context.pictologics_only)
-    problems += _font_problems(system)
+    # The split run skips every stage that draws a figure.
+    if not context.morphology_split:
+        problems += _font_problems(system)
     problems += _path_problems(context, system)
     if system == "Windows" and len(str(REPO)) > 80:
         problems.append(

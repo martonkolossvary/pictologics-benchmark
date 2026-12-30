@@ -197,7 +197,7 @@ poetry run python -m bench.figures.community \
 
 `figure_community_pictologics_hardware`:
 
-- It reads the newest package of each machine of either kind: a full run or a Pictologics-only run (`<date>-pictologics`).
+- It reads the newest package of each machine of either kind: a full run or a Pictologics-only run (`<date>-pictologics`). It never reads a morphology split package (`<date>-morphology-split`), which times one group only.
 - It shows the Pictologics wall time per call against the ROI voxels on Pillar 2, one panel for each feature group and one line for each machine. The key names each machine, its hardware, its platform and its kind of run.
 - It shows absolute times machine by machine and never pools them.
 - It also writes `table_community_pictologics_times.csv`, with one row for each machine, group and size.
