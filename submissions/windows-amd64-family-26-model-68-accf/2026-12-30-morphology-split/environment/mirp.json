@@ -1,0 +1,95 @@
+{
+  "distribution": "mirp",
+  "distribution_metadata_version": "2.7.0",
+  "environment_lock": {
+    "freeze_sha256": "dcc1450240846cdedca598b40c26caa4c4f4c2d51ad2944e0d27470c713fc6f9",
+    "path": "reproducibility/environment-locks/windows-amd64/mirp.txt",
+    "platform_key": "Windows-AMD64",
+    "sha256": "43b54958d2a15bdccebb25a579c779161ea2eb00f0cb53d57ea1fbc88d5a8a32"
+  },
+  "freeze": [
+    "contourpy==1.3.3",
+    "cycler==0.12.1",
+    "fonttools==4.63.0",
+    "imageio==2.37.4",
+    "itk-core==5.4.7",
+    "itk-filtering==5.4.7",
+    "itk-io==5.4.7",
+    "itk-numerics==5.4.7",
+    "itk-registration==5.4.7",
+    "itk-segmentation==5.4.7",
+    "itk==5.4.7",
+    "kiwisolver==1.5.0",
+    "lazy-loader==0.5",
+    "matplotlib==3.11.1",
+    "mirp==2.7.0",
+    "networkx==3.6.1",
+    "numpy==2.5.2",
+    "packaging==26.3",
+    "pandas==3.0.5",
+    "pillow==12.3.0",
+    "pip==26.2.1",
+    "pydicom==3.0.2",
+    "pyparsing==3.3.2",
+    "python-dateutil==2.9.0.post0",
+    "pywavelets==1.9.0",
+    "scikit-image==0.26.0",
+    "scipy==1.18.0",
+    "six==1.17.0",
+    "tifffile==2026.8.16",
+    "tzdata==2026.3"
+  ],
+  "freeze_sha256": "dcc1450240846cdedca598b40c26caa4c4f4c2d51ad2944e0d27470c713fc6f9",
+  "machine": "AMD64",
+  "pip_check": "No broken requirements found.",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "profile": "mirp",
+  "profile_definition": {
+    "distribution": "mirp",
+    "env_dir": ".venvs/adapters/mirp",
+    "environment_locks": [
+      {
+        "freeze_sha256": "d48c5e7479ab0eed821fe66cddfb77c139785ec7b8f850bc198589a9a00ff61a",
+        "path": "reproducibility/environment-locks/darwin-arm64/mirp.txt",
+        "platform_key": "Darwin-arm64",
+        "sha256": "9114e23c91221c17a3eb2c56bee78db432a1abe751c3a32af31306d2fa28f3a4"
+      },
+      {
+        "freeze_sha256": "d48c5e7479ab0eed821fe66cddfb77c139785ec7b8f850bc198589a9a00ff61a",
+        "path": "reproducibility/environment-locks/linux-x86_64/mirp.txt",
+        "platform_key": "Linux-x86_64",
+        "sha256": "41683f3669547af2e5a4819c04999113b7a0f23b032ac138577f0cd2b11cfb06"
+      },
+      {
+        "freeze_sha256": "dcc1450240846cdedca598b40c26caa4c4f4c2d51ad2944e0d27470c713fc6f9",
+        "path": "reproducibility/environment-locks/windows-amd64/mirp.txt",
+        "platform_key": "Windows-AMD64",
+        "sha256": "43b54958d2a15bdccebb25a579c779161ea2eb00f0cb53d57ea1fbc88d5a8a32"
+      }
+    ],
+    "extra_requirements": [],
+    "metadata_version": "",
+    "name": "mirp",
+    "notes": "Latest stable release verified against the official PyPI JSON API. Wheel SHA-256: ab4cbcb6340d9835217531bde51da1220a022f0ce9975ccd70047744f453deb1; sdist SHA-256: b92bdc8edf04ec760bde4116b14c83e2480bf36343f7d145f404523d2efa1a24.",
+    "pip_args": [],
+    "python": "3.12",
+    "requirement": "mirp==2.7.0",
+    "smoke_imports": [
+      "mirp",
+      "itk"
+    ],
+    "source_commit": "",
+    "unreadable_wheel_metadata": [
+      "itk"
+    ],
+    "upstream": "https://pypi.org/project/mirp/2.7.0/",
+    "verified_latest_stable": "2026-08-20",
+    "version": "2.7.0"
+  },
+  "profile_fingerprint": "cc71f199cf002afbb696e11ba8fe5294c1a85819a4244ca22d6bf400980d43e6",
+  "python": "3.12.10",
+  "python_executable": "{REPO}\\.venvs\\adapters\\mirp\\Scripts\\python.exe",
+  "python_implementation": "CPython",
+  "schema_version": 1,
+  "version": "2.7.0"
+}
